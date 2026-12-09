@@ -4,6 +4,7 @@ import { promptAction, window } from '@kit.ArkUI';
 import { DirStats, ViewMode } from '../model/FileModels';
 import { MiuixColorScheme, ThemePreference } from '../model/ThemeModels';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider, MiuixSectionHeader } from '../design/MiuixCard';
 import { MiuixInfoRow, MiuixSettingRow } from '../design/MiuixListItem';
@@ -124,12 +125,14 @@ export struct SettingsView {
   }
 
   private applyThemePreference(pref: ThemePreference): void {
-    this.themePreference = pref;
     PreferencesService.getInstance().setThemePreference(pref);
     AppStorage.setOrCreate('themePreference', pref);
     const systemIsDark = AppStorage.get<boolean>('systemIsDark') ?? false;
     const isDark = pref === ThemePreference.DARK || (pref === ThemePreference.SYSTEM && systemIsDark);
-    AppStorage.setOrCreate('isDarkMode', isDark);
+    runAnimated(this.getUIContext(), MiuixMotion.easeStandard(), () => {
+      this.themePreference = pref;
+      AppStorage.setOrCreate('isDarkMode', isDark);
+    });
     this.updateSystemBars(isDark);
   }
 
@@ -181,7 +184,7 @@ export struct SettingsView {
   private confirmClearPreviewCache(): void {
     this.closeActiveDialog();
     const sizeText = FileSystemService.formatFileSize(this.previewCacheBytes);
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: MiuixConfirmDialog({
         title: '清理包内预览缓存',
         message: `将清理压缩包临时预览产生的缓存文件（当前占用 ${sizeText}），不会影响您的原压缩包。`,
@@ -198,10 +201,11 @@ export struct SettingsView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private async regenerateDemoAssets(): Promise<void> {
@@ -210,7 +214,7 @@ export struct SettingsView {
       return;
     }
     this.closeProgressDialog();
-    const progress = new CustomDialogController({
+    this.progressDialogController = new CustomDialogController({
       builder: MiuixProgressDialog({
         title: '正在生成演示素材',
         message: '包含示例文档、图片、音频与演示压缩包',
@@ -219,10 +223,11 @@ export struct SettingsView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: false
+      autoCancel: false,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.progressDialogController = progress;
-    progress.open();
+    this.progressDialogController.open();
 
     try {
       await DemoAssetsSeeder.seedIfNeeded(this.workspaceRootPath, PreferencesService.getInstance(), true);
@@ -254,7 +259,8 @@ export struct SettingsView {
     .backgroundColor(this.themePreference === pref ? this.colors.primary : this.colors.surfaceContainerHigh)
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
-    .animation({ duration: 160, curve: Curve.EaseOut })
+    .animation(MiuixMotion.springSnappy())
+    .clickEffect(MiuixMotion.CLICK_LIGHT)
     .onClick(() => {
       this.applyThemePreference(pref);
     })
@@ -278,7 +284,8 @@ export struct SettingsView {
     .backgroundColor(this.defaultViewMode === mode ? this.colors.primary : this.colors.surfaceContainerHigh)
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
-    .animation({ duration: 160, curve: Curve.EaseOut })
+    .animation(MiuixMotion.springSnappy())
+    .clickEffect(MiuixMotion.CLICK_LIGHT)
     .onClick(() => {
       this.applyDefaultViewMode(mode);
     })
@@ -496,18 +503,27 @@ export struct SettingsView {
         .padding({ top: 4, bottom: this.bottomInsetVp + 16 })
       }
       .layoutWeight(1)
+      .width('100%')
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .onDidScroll(() => {
         const offsetObj = this.scroller.currentOffset();
         const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
-        const nextCollapsed = yOff > 16;
-        if (nextCollapsed !== this.isHeaderCollapsed) {
-          this.isHeaderCollapsed = nextCollapsed;
+        if (!this.isHeaderCollapsed && yOff > 28) {
+          runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+            this.isHeaderCollapsed = true;
+          });
+        } else if (this.isHeaderCollapsed && yOff < 8) {
+          runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+            this.isHeaderCollapsed = false;
+          });
         }
       })
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.colors.surface)
+    .animation(MiuixMotion.easeStandard())
   }
 }

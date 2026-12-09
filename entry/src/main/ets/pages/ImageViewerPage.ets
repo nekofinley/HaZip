@@ -6,6 +6,7 @@ import { ArchiveEntry } from '../model/ArchiveModels';
 import { FileCategory } from '../model/FileModels';
 import { ImageItem, ImageViewerParams } from '../model/MediaModels';
 import { DARK_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { InfoDetailRow, MiuixInfoDialog } from '../design/MiuixCommonDialogs';
 import { ArchiveService } from '../services/ArchiveService';
 import { FileSystemService } from '../services/FileSystemService';
@@ -31,6 +32,7 @@ struct ImageViewerPage {
   @State viewerTitle: string = '';
   private swiperController: SwiperController = new SwiperController();
   private thumbScroller: Scroller = new Scroller();
+  private initialIndex: number = 0;
   private pinchStartScale: number = 1.0;
   private panStartOffsetX: number = 0;
   private panStartOffsetY: number = 0;
@@ -68,7 +70,9 @@ struct ImageViewerPage {
           this.loadingFlags = initialLoading;
           this.errorMessages = initialErrors;
           const rawIndex = params.initialIndex !== undefined ? params.initialIndex : 0;
-          this.currentIndex = Math.max(0, Math.min(rawIndex, copiedItems.length - 1));
+          const clampedIndex = Math.max(0, Math.min(rawIndex, copiedItems.length - 1));
+          this.initialIndex = clampedIndex;
+          this.currentIndex = clampedIndex;
           this.loadIndexAndNeighbors(this.currentIndex);
         }
       }
@@ -78,16 +82,20 @@ struct ImageViewerPage {
     }
   }
 
-  aboutToDisappear(): void {
-    this.isAlive = false;
+  private closeActiveDialog(): void {
     if (this.activeDialog !== null) {
       try {
         this.activeDialog.close();
       } catch (err) {
-        // Ignore close failure on teardown
+        // Ignore close failure on dialog teardown
       }
       this.activeDialog = null;
     }
+  }
+
+  aboutToDisappear(): void {
+    this.isAlive = false;
+    this.closeActiveDialog();
   }
 
   private setResolvedPath(index: number, path: string): void {
@@ -223,14 +231,27 @@ struct ImageViewerPage {
     this.rotationDeg = 0;
   }
 
+  private resetTransformAnimated(): void {
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.zoomScale = 1.0;
+      this.offsetX = 0;
+      this.offsetY = 0;
+      this.rotationDeg = 0;
+    });
+  }
+
   private stepZoom(delta: number): void {
     const nextScale = this.clampNumber(Math.round((this.zoomScale + delta) * 100) / 100, 1.0, 5.0);
-    this.zoomScale = nextScale;
-    this.clampOffsets();
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.zoomScale = nextScale;
+      this.clampOffsets();
+    });
   }
 
   private rotateCounterClockwise(): void {
-    this.rotationDeg = (this.rotationDeg + 270) % 360;
+    runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
+      this.rotationDeg -= 90;
+    });
   }
 
   private scrollThumbToCurrent(): void {
@@ -340,6 +361,7 @@ struct ImageViewerPage {
       });
     }
 
+    this.closeActiveDialog();
     this.activeDialog = new CustomDialogController({
       builder: MiuixInfoDialog({
         title: '图片信息',
@@ -349,7 +371,9 @@ struct ImageViewerPage {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
     this.activeDialog.open();
   }
@@ -390,6 +414,7 @@ struct ImageViewerPage {
             .fontColor('#FFFFFF')
             .backgroundColor('#33FFFFFF')
             .borderRadius(MiuixTokens.radius.pill)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
               this.ensureImageLoaded(idx);
             })
@@ -447,9 +472,11 @@ struct ImageViewerPage {
           })
           .onActionEnd(() => {
             if (this.zoomScale < 1.05) {
-              this.zoomScale = 1.0;
-              this.offsetX = 0;
-              this.offsetY = 0;
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.zoomScale = 1.0;
+                this.offsetX = 0;
+                this.offsetY = 0;
+              });
             } else {
               this.clampOffsets();
             }
@@ -457,23 +484,31 @@ struct ImageViewerPage {
         GestureGroup(GestureMode.Exclusive,
           TapGesture({ count: 2 })
             .onAction(() => {
-              if (this.zoomScale > 1.05) {
-                this.zoomScale = 1.0;
-                this.offsetX = 0;
-                this.offsetY = 0;
-              } else {
-                this.zoomScale = 2.5;
-              }
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                if (this.zoomScale > 1.05) {
+                  this.zoomScale = 1.0;
+                  this.offsetX = 0;
+                  this.offsetY = 0;
+                } else {
+                  this.zoomScale = 2.5;
+                }
+              });
             }),
           TapGesture({ count: 1 })
             .onAction(() => {
-              this.showChrome = !this.showChrome;
+              runAnimated(this.getUIContext(), MiuixMotion.easeStandard(), () => {
+                this.showChrome = !this.showChrome;
+              });
             })
         )
       )
     )
     .parallelGesture(
-      PanGesture({ fingers: 1, distance: 4 })
+      PanGesture({
+        fingers: 1,
+        direction: this.zoomScale > 1.02 ? PanDirection.All : PanDirection.None,
+        distance: 4
+      })
         .onActionStart(() => {
           this.panStartOffsetX = this.offsetX;
           this.panStartOffsetY = this.offsetY;
@@ -487,6 +522,12 @@ struct ImageViewerPage {
           this.clampOffsets();
         })
     )
+    .onGestureJudgeBegin((gestureInfo: GestureInfo, _event: BaseGestureEvent): GestureJudgeResult => {
+      if (gestureInfo.type === GestureControl.GestureType.PAN_GESTURE && this.zoomScale <= 1.02) {
+        return GestureJudgeResult.REJECT;
+      }
+      return GestureJudgeResult.CONTINUE;
+    })
   }
 
   @Builder
@@ -505,6 +546,7 @@ struct ImageViewerPage {
         .width(38)
         .height(38)
         .backgroundColor('#2EFFFFFF')
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.navigateBack();
         })
@@ -552,6 +594,7 @@ struct ImageViewerPage {
         .width(38)
         .height(38)
         .backgroundColor('#2EFFFFFF')
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.rotateCounterClockwise();
         })
@@ -564,6 +607,7 @@ struct ImageViewerPage {
         .width(38)
         .height(38)
         .backgroundColor('#2EFFFFFF')
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.showCurrentImageInfo();
         })
@@ -575,6 +619,7 @@ struct ImageViewerPage {
     .width('100%')
     .backgroundColor('#B3000000')
     .backgroundBlurStyle(BlurStyle.Thin)
+    .transition(MiuixMotion.chromeTopTransition())
     .onClick(() => {})
   }
 
@@ -590,6 +635,7 @@ struct ImageViewerPage {
         .width(36)
         .height(36)
         .backgroundColor('#26FFFFFF')
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .enabled(this.zoomScale > 1.02)
         .onClick(() => {
           this.stepZoom(-0.5);
@@ -603,8 +649,9 @@ struct ImageViewerPage {
           .fontColor('#FFFFFF')
           .backgroundColor('#26FFFFFF')
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
-            this.resetTransform();
+            this.resetTransformAnimated();
           })
 
         Button({ type: ButtonType.Circle }) {
@@ -615,6 +662,7 @@ struct ImageViewerPage {
         .width(36)
         .height(36)
         .backgroundColor('#26FFFFFF')
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .enabled(this.zoomScale < 4.98)
         .onClick(() => {
           this.stepZoom(0.5);
@@ -648,24 +696,33 @@ struct ImageViewerPage {
               color: idx === this.currentIndex ? DARK_COLOR_SCHEME.primary : '#33FFFFFF'
             })
             .opacity(idx === this.currentIndex ? 1.0 : 0.65)
+            .scale({
+              x: idx === this.currentIndex ? 1.06 : 0.94,
+              y: idx === this.currentIndex ? 1.06 : 0.94
+            })
+            .animation(MiuixMotion.springSnappy())
             .clip(true)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
               this.swiperController.changeIndex(idx, true);
             })
           }, (item: ImageItem, idx: number) => `thumb_${idx}_${item.id}`)
         }
-        .padding({ left: 16, right: 16 })
+        .padding({ left: 16, right: 16, top: 3, bottom: 3 })
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
+      .align(Alignment.Start)
       .scrollable(ScrollDirection.Horizontal)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .padding({ top: 12, bottom: Math.max(this.bottomSafeAreaVp, 16) })
     .backgroundColor('#B3000000')
     .backgroundBlurStyle(BlurStyle.Thin)
     .alignItems(HorizontalAlign.Center)
+    .transition(MiuixMotion.chromeBottomTransition())
     .onClick(() => {})
   }
 
@@ -688,6 +745,7 @@ struct ImageViewerPage {
             .fontColor('#FFFFFF')
             .backgroundColor('#33FFFFFF')
             .borderRadius(MiuixTokens.radius.pill)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
               this.navigateBack();
             })
@@ -705,15 +763,29 @@ struct ImageViewerPage {
           }
           .width('100%')
           .height('100%')
-          .index(this.currentIndex)
+          .index(this.initialIndex)
+          .cachedCount(2)
           .indicator(false)
           .loop(false)
+          .effectMode(EdgeEffect.Spring)
+          .curve(Curve.EaseOut)
+          .duration(260)
           .disableSwipe(this.zoomScale > 1.02)
+          .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent) => {
+            if (targetIndex !== this.currentIndex && targetIndex >= 0 && targetIndex < this.items.length) {
+              this.currentIndex = targetIndex;
+              this.resetTransform();
+              this.loadIndexAndNeighbors(targetIndex);
+              this.scrollThumbToCurrent();
+            }
+          })
           .onChange((index: number) => {
-            this.currentIndex = index;
-            this.resetTransform();
-            this.loadIndexAndNeighbors(index);
-            this.scrollThumbToCurrent();
+            if (index !== this.currentIndex) {
+              this.currentIndex = index;
+              this.resetTransform();
+              this.loadIndexAndNeighbors(index);
+              this.scrollThumbToCurrent();
+            }
           })
 
           if (this.showChrome) {

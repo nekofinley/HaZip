@@ -1,5 +1,6 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { FileSystemService } from '../services/FileSystemService';
 
 @CustomDialog
@@ -22,19 +23,27 @@ export struct TextPreviewDialog {
 
   private decreaseFontSize(): void {
     if (this.fontSizeVp > 12) {
-      this.fontSizeVp = Math.max(12, this.fontSizeVp - 2);
+      runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+        this.fontSizeVp = Math.max(12, this.fontSizeVp - 2);
+      });
     }
   }
 
   private increaseFontSize(): void {
     if (this.fontSizeVp < 20) {
-      this.fontSizeVp = Math.min(20, this.fontSizeVp + 2);
+      runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+        this.fontSizeVp = Math.min(20, this.fontSizeVp + 2);
+      });
     }
   }
 
   private closeDialog(): void {
-    if (this.controller !== undefined) {
-      this.controller.close();
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
     }
   }
 
@@ -92,6 +101,7 @@ export struct TextPreviewDialog {
           .backgroundColor(this.colors.surfaceContainerHigh)
           .enabled(this.fontSizeVp > 12)
           .opacity(this.fontSizeVp > 12 ? 1.0 : 0.45)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.decreaseFontSize();
           })
@@ -106,6 +116,7 @@ export struct TextPreviewDialog {
           .backgroundColor(this.colors.surfaceContainerHigh)
           .enabled(this.fontSizeVp < 20)
           .opacity(this.fontSizeVp < 20 ? 1.0 : 0.45)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.increaseFontSize();
           })
@@ -118,6 +129,7 @@ export struct TextPreviewDialog {
           .width(34)
           .height(34)
           .backgroundColor(this.colors.surfaceContainerHigh)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.closeDialog();
           })
@@ -170,6 +182,7 @@ export struct TextPreviewDialog {
       }
       .layoutWeight(1)
       .width('100%')
+      .align(this.content.length === 0 ? Alignment.Center : Alignment.TopStart)
       .scrollBar(BarState.Auto)
       .edgeEffect(EdgeEffect.Spring)
     }

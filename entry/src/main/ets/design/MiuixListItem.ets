@@ -1,6 +1,7 @@
 import { fileUri } from '@kit.CoreFileKit';
 import { FileCategory } from '../model/FileModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
+import { MiuixMotion } from './MiuixMotion';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from './MiuixTheme';
 
 function resolveThumbnailUri(path: string): string {
@@ -35,7 +36,11 @@ export struct MiuixFileRow {
 
   build() {
     Row() {
-      this.buildLeadingBadge()
+      Stack({ alignContent: Alignment.Center }) {
+        this.buildLeadingBadge()
+      }
+      .scale({ x: this.selected ? 0.94 : 1.0, y: this.selected ? 0.94 : 1.0 })
+      .animation(MiuixMotion.springSnappy())
 
       Column() {
         Row() {
@@ -76,6 +81,9 @@ export struct MiuixFileRow {
           : $r('sys.symbol.checkmark_circle'))
           .fontSize(22)
           .fontColor([this.selected ? this.colors.primary : this.colors.onSurfaceSecondary])
+          .scale({ x: this.selected ? 1.08 : 0.95, y: this.selected ? 1.08 : 0.95 })
+          .animation(MiuixMotion.springSnappy())
+          .transition(MiuixMotion.popScaleTransition())
       } else if (this.showMoreButton) {
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.dot_grid_1x2'))
@@ -85,6 +93,8 @@ export struct MiuixFileRow {
         .width(34)
         .height(34)
         .backgroundColor(Color.Transparent)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
+        .transition(MiuixMotion.popScaleTransition())
         .onClick(() => {
           if (this.onMoreClick !== undefined) {
             this.onMoreClick();
@@ -100,7 +110,9 @@ export struct MiuixFileRow {
     .constraintSize({ minHeight: 62 })
     .padding({ left: 14, right: 14, top: 10, bottom: 10 })
     .backgroundColor(this.selected ? this.colors.primaryContainer : Color.Transparent)
+    .animation(MiuixMotion.easeFast())
     .alignItems(VerticalAlign.Center)
+    .clickEffect(MiuixMotion.CLICK_ROW)
     .onClick(() => {
       if (this.onRowClick !== undefined) {
         this.onRowClick();
@@ -223,6 +235,7 @@ export struct MiuixSettingRow {
     .constraintSize({ minHeight: 54 })
     .padding({ left: 16, right: 16, top: 10, bottom: 10 })
     .alignItems(VerticalAlign.Center)
+    .clickEffect(MiuixMotion.CLICK_ROW)
     .onClick(() => {
       if (this.showSwitch) {
         if (this.onSwitchChange !== undefined) {

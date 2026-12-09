@@ -1,15 +1,48 @@
 import { BreadcrumbSegment } from '../model/FileModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
+import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from './MiuixTheme';
 
 @Component
 export struct MiuixBreadcrumbBar {
-  @Prop segments: BreadcrumbSegment[] = [];
+  @Prop @Watch('onSegmentsChanged') segments: BreadcrumbSegment[] = [];
   @Prop colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onSelectPath?: (path: string) => void;
+  private scroller: Scroller = new Scroller();
+  private scrollTimerId: number = -1;
+
+  aboutToAppear(): void {
+    this.scheduleScrollToEnd();
+  }
+
+  aboutToDisappear(): void {
+    if (this.scrollTimerId >= 0) {
+      clearTimeout(this.scrollTimerId);
+      this.scrollTimerId = -1;
+    }
+  }
+
+  onSegmentsChanged(): void {
+    this.scheduleScrollToEnd();
+  }
+
+  private scheduleScrollToEnd(): void {
+    if (this.scrollTimerId >= 0) {
+      clearTimeout(this.scrollTimerId);
+      this.scrollTimerId = -1;
+    }
+    this.scrollTimerId = setTimeout(() => {
+      this.scrollTimerId = -1;
+      try {
+        this.scroller.scrollEdge(Edge.End);
+      } catch (err) {
+        // Ignore scroll before layout
+      }
+    }, 32);
+  }
 
   build() {
-    Scroll() {
+    Scroll(this.scroller) {
       Row() {
         ForEach(this.segments, (seg: BreadcrumbSegment, index: number) => {
           this.buildSegment(seg, index === this.segments.length - 1, index === 0)
@@ -19,8 +52,10 @@ export struct MiuixBreadcrumbBar {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
+    .align(Alignment.Start)
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -51,7 +86,9 @@ export struct MiuixBreadcrumbBar {
       .padding({ left: 10, right: 10 })
       .borderRadius(MiuixTokens.radius.pill)
       .backgroundColor(isLast ? this.colors.primaryContainer : this.colors.surfaceContainerHigh)
+      .animation(MiuixMotion.easeFast())
       .alignItems(VerticalAlign.Center)
+      .clickEffect(MiuixMotion.CLICK_LIGHT)
       .onClick(() => {
         if (this.onSelectPath !== undefined && !isLast) {
           this.onSelectPath(seg.path);
@@ -59,6 +96,7 @@ export struct MiuixBreadcrumbBar {
       })
     }
     .alignItems(VerticalAlign.Center)
+    .transition(MiuixMotion.breadcrumbItemTransition())
   }
 }
 

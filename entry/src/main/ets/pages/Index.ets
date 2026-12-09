@@ -4,6 +4,7 @@ import { ArchivePreviewRouteParams } from '../model/ArchiveModels';
 import { AudioPlayerSnapshot } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { MiuixFloatingNavBar, NavTabItem } from '../design/MiuixFloatingNavBar';
 import { AudioPlayerSheet } from '../components/AudioPlayerSheet';
 import { createEmptyAudioSnapshot, MiniAudioPlayerBar } from '../components/MiniAudioPlayerBar';
@@ -50,7 +51,9 @@ struct Index {
   private audioListener: AudioStateListener = (snapshot: AudioPlayerSnapshot): void => {
     this.audioSnapshot = snapshot;
     if (snapshot.currentTrack === null && this.showAudioSheet) {
-      this.showAudioSheet = false;
+      runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+        this.showAudioSheet = false;
+      });
     }
   };
 
@@ -113,14 +116,18 @@ struct Index {
 
   onBackPress(): boolean {
     if (this.showAudioSheet) {
-      this.showAudioSheet = false;
+      runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+        this.showAudioSheet = false;
+      });
       return true;
     }
     if (this.currentTab === 0 && this.browserController.handleBack()) {
       return true;
     }
     if (this.currentTab !== 0) {
-      this.currentTab = 0;
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.currentTab = 0;
+      });
       return true;
     }
     return false;
@@ -130,24 +137,39 @@ struct Index {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
         if (this.currentTab === 0) {
-          BrowserView({
-            colors: this.getColors(),
-            topSafeAreaVp: this.topSafeAreaVp,
-            bottomInsetVp: this.getBottomInsetVp(),
-            controller: this.browserController
-          })
+          Column() {
+            BrowserView({
+              colors: this.getColors(),
+              topSafeAreaVp: this.topSafeAreaVp,
+              bottomInsetVp: this.getBottomInsetVp(),
+              backController: this.browserController
+            })
+          }
+          .width('100%')
+          .height('100%')
+          .transition(MiuixMotion.contentFadeSlide(10))
         } else if (this.currentTab === 1) {
-          MediaHubView({
-            colors: this.getColors(),
-            topSafeAreaVp: this.topSafeAreaVp,
-            bottomInsetVp: this.getBottomInsetVp()
-          })
+          Column() {
+            MediaHubView({
+              colors: this.getColors(),
+              topSafeAreaVp: this.topSafeAreaVp,
+              bottomInsetVp: this.getBottomInsetVp()
+            })
+          }
+          .width('100%')
+          .height('100%')
+          .transition(MiuixMotion.contentFadeSlide(10))
         } else {
-          SettingsView({
-            colors: this.getColors(),
-            topSafeAreaVp: this.topSafeAreaVp,
-            bottomInsetVp: this.getBottomInsetVp()
-          })
+          Column() {
+            SettingsView({
+              colors: this.getColors(),
+              topSafeAreaVp: this.topSafeAreaVp,
+              bottomInsetVp: this.getBottomInsetVp()
+            })
+          }
+          .width('100%')
+          .height('100%')
+          .transition(MiuixMotion.contentFadeSlide(10))
         }
       }
       .width('100%')
@@ -155,29 +177,35 @@ struct Index {
 
       Column({ space: 10 }) {
         if (this.audioSnapshot.currentTrack !== null) {
-          MiniAudioPlayerBar({
-            snapshot: this.audioSnapshot,
-            colors: this.getColors(),
-            onOpenSheet: () => {
-              this.showAudioSheet = true;
-            },
-            onTogglePlay: () => {
-              AudioPlayerService.getInstance().togglePlayPause().catch(() => {
-                // Ignore playback toggle error
-              });
-            },
-            onNext: () => {
-              AudioPlayerService.getInstance().next().catch(() => {
-                // Ignore next track error
-              });
-            },
-            onClose: () => {
-              this.showAudioSheet = false;
-              AudioPlayerService.getInstance().stopAndClose().catch(() => {
-                // Ignore teardown error
-              });
-            }
-          })
+          Column() {
+            MiniAudioPlayerBar({
+              snapshot: this.audioSnapshot,
+              colors: this.getColors(),
+              onOpenSheet: () => {
+                this.showAudioSheet = true;
+              },
+              onTogglePlay: () => {
+                AudioPlayerService.getInstance().togglePlayPause().catch(() => {
+                  // Ignore playback toggle error
+                });
+              },
+              onNext: () => {
+                AudioPlayerService.getInstance().next().catch(() => {
+                  // Ignore next track error
+                });
+              },
+              onClose: () => {
+                runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+                  this.showAudioSheet = false;
+                });
+                AudioPlayerService.getInstance().stopAndClose().catch(() => {
+                  // Ignore teardown error
+                });
+              }
+            })
+          }
+          .width('100%')
+          .transition(MiuixMotion.slideUpFromBottom(28))
         }
 
         MiuixFloatingNavBar({
@@ -185,7 +213,9 @@ struct Index {
           tabs: this.navTabs,
           colors: this.getColors(),
           onSelect: (index: number) => {
-            this.currentTab = index;
+            runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+              this.currentTab = index;
+            });
           }
         })
       }
@@ -194,18 +224,26 @@ struct Index {
       .hitTestBehavior(HitTestMode.Transparent)
 
       if (this.showAudioSheet && this.audioSnapshot.currentTrack !== null) {
-        AudioPlayerSheet({
-          snapshot: this.audioSnapshot,
-          colors: this.getColors(),
-          bottomSafeAreaVp: this.bottomSafeAreaVp,
-          onClose: () => {
-            this.showAudioSheet = false;
-          }
-        })
+        Column() {
+          AudioPlayerSheet({
+            snapshot: this.audioSnapshot,
+            colors: this.getColors(),
+            bottomSafeAreaVp: this.bottomSafeAreaVp,
+            onClose: () => {
+              runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+                this.showAudioSheet = false;
+              });
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .transition(MiuixMotion.scrimFadeTransition())
       }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.getColors().surface)
+    .animation(MiuixMotion.easeStandard())
   }
 }

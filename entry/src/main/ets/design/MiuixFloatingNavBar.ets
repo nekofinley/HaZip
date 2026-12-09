@@ -1,4 +1,5 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
+import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME } from './MiuixTheme';
 
 export interface NavTabItem {
@@ -14,16 +15,49 @@ export struct MiuixFloatingNavBar {
   @Prop tabs: NavTabItem[] = [];
   @Prop colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onSelect?: (index: number) => void;
+  @State dockInnerWidth: number = 0;
 
   private getDockTint(): string {
     return this.colors.isDark ? '#CC1C1C1E' : '#E0FFFFFF';
   }
 
+  private getIndicatorOffsetX(): number {
+    if (this.dockInnerWidth <= 0 || this.tabs.length <= 0) {
+      return 0;
+    }
+    return (this.dockInnerWidth / this.tabs.length) * Math.max(0, this.currentIndex);
+  }
+
   build() {
-    Row() {
-      ForEach(this.tabs, (item: NavTabItem) => {
-        this.buildTabButton(item)
-      }, (item: NavTabItem) => `${item.index}_${item.label}`)
+    Stack({ alignContent: Alignment.Start }) {
+      Stack({ alignContent: Alignment.Start }) {
+        if (this.tabs.length > 0) {
+          Row()
+            .width(this.dockInnerWidth > 0 ? this.dockInnerWidth / this.tabs.length : `${100 / this.tabs.length}%`)
+            .height(50)
+            .borderRadius(25)
+            .backgroundColor(this.colors.primaryContainer)
+            .translate({ x: this.getIndicatorOffsetX() })
+            .animation(MiuixMotion.springSnappy())
+        }
+
+        Row() {
+          ForEach(this.tabs, (item: NavTabItem) => {
+            this.buildTabButton(item)
+          }, (item: NavTabItem) => `${item.index}_${item.label}`)
+        }
+        .width('100%')
+        .height('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .height('100%')
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        const widthVal = Number(newVal.width);
+        if (Number.isFinite(widthVal) && widthVal > 0 && Math.abs(widthVal - this.dockInnerWidth) > 0.5) {
+          this.dockInnerWidth = widthVal;
+        }
+      })
     }
     .width('100%')
     .height(60)
@@ -41,7 +75,6 @@ export struct MiuixFloatingNavBar {
       offsetX: 0,
       offsetY: 8
     })
-    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -50,6 +83,11 @@ export struct MiuixFloatingNavBar {
       SymbolGlyph(this.currentIndex === item.index ? item.activeSymbol : item.symbol)
         .fontSize(20)
         .fontColor([this.currentIndex === item.index ? this.colors.primary : this.colors.onSurfaceVariant])
+        .scale({
+          x: this.currentIndex === item.index ? 1.08 : 1.0,
+          y: this.currentIndex === item.index ? 1.08 : 1.0
+        })
+        .animation(MiuixMotion.springSnappy())
 
       Text(item.label)
         .fontSize(11)
@@ -63,8 +101,8 @@ export struct MiuixFloatingNavBar {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(25)
-    .backgroundColor(this.currentIndex === item.index ? this.colors.primaryContainer : Color.Transparent)
-    .animation({ duration: 200, curve: Curve.EaseOut })
+    .backgroundColor(Color.Transparent)
+    .clickEffect(MiuixMotion.CLICK_LIGHT)
     .onClick(() => {
       if (this.onSelect !== undefined) {
         this.onSelect(item.index);

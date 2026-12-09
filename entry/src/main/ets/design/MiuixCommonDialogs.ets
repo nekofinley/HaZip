@@ -1,6 +1,7 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { MiuixDivider } from './MiuixCard';
 import { MiuixInfoRow } from './MiuixListItem';
+import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from './MiuixTheme';
 
 export interface InfoDetailRow {
@@ -26,10 +27,18 @@ export struct MiuixInputDialog {
     this.inputValue = this.initialValue;
   }
 
-  private submitInput(): void {
-    if (this.controller !== undefined) {
-      this.controller.close();
+  private closeDialog(): void {
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
     }
+  }
+
+  private submitInput(): void {
+    this.closeDialog();
     if (this.onConfirm !== undefined) {
       this.onConfirm(this.inputValue);
     }
@@ -82,10 +91,9 @@ export struct MiuixInputDialog {
           .fontColor(this.colors.onSurface)
           .backgroundColor(this.colors.surfaceContainerHigh)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_CARD)
           .onClick(() => {
-            if (this.controller !== undefined) {
-              this.controller.close();
-            }
+            this.closeDialog();
           })
 
         Button(this.confirmText)
@@ -96,6 +104,7 @@ export struct MiuixInputDialog {
           .fontColor(this.colors.onPrimary)
           .backgroundColor(this.colors.primary)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_CARD)
           .onClick(() => {
             this.submitInput();
           })
@@ -120,6 +129,16 @@ export struct MiuixConfirmDialog {
   isDanger: boolean = false;
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onConfirm?: () => void;
+
+  private closeDialog(): void {
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
+    }
+  }
 
   build() {
     Column() {
@@ -148,10 +167,9 @@ export struct MiuixConfirmDialog {
           .fontColor(this.colors.onSurface)
           .backgroundColor(this.colors.surfaceContainerHigh)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_CARD)
           .onClick(() => {
-            if (this.controller !== undefined) {
-              this.controller.close();
-            }
+            this.closeDialog();
           })
 
         Button(this.confirmText)
@@ -162,10 +180,9 @@ export struct MiuixConfirmDialog {
           .fontColor(this.colors.onPrimary)
           .backgroundColor(this.isDanger ? this.colors.danger : this.colors.primary)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_CARD)
           .onClick(() => {
-            if (this.controller !== undefined) {
-              this.controller.close();
-            }
+            this.closeDialog();
             if (this.onConfirm !== undefined) {
               this.onConfirm();
             }
@@ -230,6 +247,16 @@ export struct MiuixInfoDialog {
   rows: InfoDetailRow[] = [];
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
 
+  private closeDialog(): void {
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
+    }
+  }
+
   build() {
     Column() {
       Text(this.title)
@@ -253,8 +280,11 @@ export struct MiuixInfoDialog {
         }
         .width('100%')
       }
+      .width('100%')
+      .align(Alignment.TopStart)
       .constraintSize({ maxHeight: 320 })
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
 
       Button('关闭')
         .width('100%')
@@ -265,10 +295,9 @@ export struct MiuixInfoDialog {
         .backgroundColor(this.colors.primary)
         .borderRadius(MiuixTokens.radius.pill)
         .margin({ top: 16 })
+        .clickEffect(MiuixMotion.CLICK_CARD)
         .onClick(() => {
-          if (this.controller !== undefined) {
-            this.controller.close();
-          }
+          this.closeDialog();
         })
     }
     .width('100%')

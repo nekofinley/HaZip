@@ -19,6 +19,7 @@ import {
 import { AudioTrack, ImageItem, ImageViewerParams } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider } from '../design/MiuixCard';
 import { MiuixFileRow } from '../design/MiuixListItem';
@@ -54,7 +55,7 @@ export struct BrowserView {
   @Prop colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   @Prop topSafeAreaVp: number = 36;
   @Prop bottomInsetVp: number = 120;
-  controller?: BrowserViewController;
+  backController?: BrowserViewController;
 
   @StorageProp('workspaceRootPath') @Watch('onStorageChanged') workspaceRootPath: string = '';
   @StorageProp('downloadDirPath') @Watch('onStorageChanged') downloadDirPath: string = '';
@@ -75,15 +76,20 @@ export struct BrowserView {
   @State selectedPaths: string[] = [];
   @State clipboard: ClipboardState | null = null;
   @State isHeaderCollapsed: boolean = false;
+  @State contentOpacity: number = 1;
+  @State contentOffsetY: number = 0;
 
   private listScroller: Scroller = new Scroller();
   private gridScroller: Scroller = new Scroller();
   private activeDialogController: CustomDialogController | null = null;
   private progressDialogController: CustomDialogController | null = null;
+  private isAlive: boolean = true;
+  private contentAnimTimerId: number = -1;
 
   aboutToAppear(): void {
-    if (this.controller !== undefined) {
-      this.controller.handleBack = (): boolean => this.handleBackPress();
+    this.isAlive = true;
+    if (this.backController !== undefined) {
+      this.backController.handleBack = (): boolean => this.handleBackPress();
     }
     const prefs = PreferencesService.getInstance();
     this.sortField = prefs.getSortField();
@@ -101,10 +107,15 @@ export struct BrowserView {
   }
 
   aboutToDisappear(): void {
+    this.isAlive = false;
+    if (this.contentAnimTimerId >= 0) {
+      clearTimeout(this.contentAnimTimerId);
+      this.contentAnimTimerId = -1;
+    }
     this.closeProgressDialog();
     this.closeActiveDialog();
-    if (this.controller !== undefined) {
-      this.controller.handleBack = (): boolean => false;
+    if (this.backController !== undefined) {
+      this.backController.handleBack = (): boolean => false;
     }
   }
 
@@ -140,9 +151,13 @@ export struct BrowserView {
 
   onStoredViewModeChanged(): void {
     if (this.storedViewMode === ViewMode.GRID && this.viewMode !== ViewMode.GRID) {
-      this.viewMode = ViewMode.GRID;
+      runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
+        this.viewMode = ViewMode.GRID;
+      });
     } else if (this.storedViewMode === ViewMode.LIST && this.viewMode !== ViewMode.LIST) {
-      this.viewMode = ViewMode.LIST;
+      runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
+        this.viewMode = ViewMode.LIST;
+      });
     }
   }
 
@@ -152,9 +167,11 @@ export struct BrowserView {
       return true;
     }
     if (this.showSearch) {
-      this.showSearch = false;
-      this.searchQuery = '';
-      this.refreshDirectory();
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.showSearch = false;
+        this.searchQuery = '';
+        this.refreshDirectory();
+      });
       return true;
     }
     const normDir = FileSystemService.normalizePath(this.currentDirPath);
@@ -221,7 +238,7 @@ export struct BrowserView {
 
   private showProgressDialog(title: string, message: string): void {
     this.closeProgressDialog();
-    const controller = new CustomDialogController({
+    this.progressDialogController = new CustomDialogController({
       builder: MiuixProgressDialog({
         title: title,
         message: message,
@@ -230,10 +247,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: false
+      autoCancel: false,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.progressDialogController = controller;
-    controller.open();
+    this.progressDialogController.open();
   }
 
   private hasAuthorizedDownloadDir(): boolean {
@@ -291,6 +309,25 @@ export struct BrowserView {
     AppStorage.setOrCreate('workspaceRefreshTick', Date.now());
   }
 
+  private playContentEntrance(): void {
+    if (this.contentAnimTimerId >= 0) {
+      clearTimeout(this.contentAnimTimerId);
+      this.contentAnimTimerId = -1;
+    }
+    this.contentOpacity = 0;
+    this.contentOffsetY = 10;
+    this.contentAnimTimerId = setTimeout(() => {
+      this.contentAnimTimerId = -1;
+      if (!this.isAlive) {
+        return;
+      }
+      runAnimated(this.getUIContext(), MiuixMotion.easeStandard(), () => {
+        this.contentOpacity = 1;
+        this.contentOffsetY = 0;
+      });
+    }, 16);
+  }
+
   private switchRoot(rootId: string): void {
     if (rootId === 'download') {
       const normDownload = FileSystemService.normalizePath(this.downloadDirPath);
@@ -298,20 +335,33 @@ export struct BrowserView {
         this.authorizeDownloadRoot();
         return;
       }
-      this.activeRootId = 'download';
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.activeRootId = 'download';
+        this.selectionMode = false;
+        this.selectedPaths = [];
+        this.showSearch = false;
+        this.searchQuery = '';
+        this.isHeaderCollapsed = false;
+      });
       this.currentRootPath = normDownload;
       this.currentDirPath = normDownload;
     } else {
       const normWorkspace = FileSystemService.normalizePath(this.workspaceRootPath);
-      this.activeRootId = 'workspace';
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.activeRootId = 'workspace';
+        this.selectionMode = false;
+        this.selectedPaths = [];
+        this.showSearch = false;
+        this.searchQuery = '';
+        this.isHeaderCollapsed = false;
+      });
       this.currentRootPath = normWorkspace;
       this.currentDirPath = normWorkspace;
     }
-    this.exitSelectionMode();
-    this.showSearch = false;
-    this.searchQuery = '';
-    this.isHeaderCollapsed = false;
-    this.refreshDirectory();
+    runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+      this.refreshDirectory();
+    });
+    this.playContentEntrance();
   }
 
   private authorizeDownloadRoot(): void {
@@ -330,9 +380,13 @@ export struct BrowserView {
       this.activeRootId = 'download';
       this.currentRootPath = normDir;
       this.currentDirPath = normDir;
-      this.exitSelectionMode();
-      this.isHeaderCollapsed = false;
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.selectionMode = false;
+        this.selectedPaths = [];
+        this.isHeaderCollapsed = false;
+      });
       this.notifyWorkspaceMutated();
+      this.playContentEntrance();
       this.showToast('已授权系统下载目录');
     }).catch((err: Object) => {
       this.showToast(this.extractErrorMessage(err, '授权下载目录失败'));
@@ -345,14 +399,18 @@ export struct BrowserView {
       this.showToast('目标文件夹不存在');
       return;
     }
-    this.exitSelectionMode();
-    if (this.showSearch) {
-      this.showSearch = false;
-      this.searchQuery = '';
-    }
     this.currentDirPath = norm;
-    this.isHeaderCollapsed = false;
-    this.refreshDirectory();
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.selectionMode = false;
+      this.selectedPaths = [];
+      if (this.showSearch) {
+        this.showSearch = false;
+        this.searchQuery = '';
+      }
+      this.isHeaderCollapsed = false;
+      this.refreshDirectory();
+    });
+    this.playContentEntrance();
     try {
       this.listScroller.scrollEdge(Edge.Top);
       this.gridScroller.scrollEdge(Edge.Top);
@@ -406,45 +464,50 @@ export struct BrowserView {
   }
 
   private enterSelectionMode(initialPath: string): void {
-    this.selectionMode = true;
-    this.selectedPaths = [initialPath];
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.selectionMode = true;
+      this.selectedPaths = [initialPath];
+    });
   }
 
   private exitSelectionMode(): void {
-    this.selectionMode = false;
-    this.selectedPaths = [];
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.selectionMode = false;
+      this.selectedPaths = [];
+    });
   }
 
   private toggleSelected(path: string): void {
     const idx = this.selectedPaths.indexOf(path);
+    let next: string[] = [];
     if (idx >= 0) {
-      const next: string[] = [];
       for (let i = 0; i < this.selectedPaths.length; i++) {
         if (i !== idx) {
           next.push(this.selectedPaths[i]);
         }
       }
-      this.selectedPaths = next;
     } else {
-      const next = this.selectedPaths.slice();
+      next = this.selectedPaths.slice();
       next.push(path);
-      this.selectedPaths = next;
     }
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.selectedPaths = next;
+    });
   }
 
   private toggleSelectAll(): void {
     if (this.items.length === 0) {
       return;
     }
-    if (this.selectedPaths.length === this.items.length) {
-      this.selectedPaths = [];
-    } else {
-      const allPaths: string[] = [];
+    let nextPaths: string[] = [];
+    if (this.selectedPaths.length !== this.items.length) {
       for (let i = 0; i < this.items.length; i++) {
-        allPaths.push(this.items[i].path);
+        nextPaths.push(this.items[i].path);
       }
-      this.selectedPaths = allPaths;
     }
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.selectedPaths = nextPaths;
+    });
   }
 
   private handleItemClick(item: FileItem): void {
@@ -564,7 +627,7 @@ export struct BrowserView {
     try {
       const result = FileSystemService.readTextPreview(item.path, 131072);
       this.closeActiveDialog();
-      const controller = new CustomDialogController({
+      this.activeDialogController = new CustomDialogController({
         builder: TextPreviewDialog({
           title: item.name,
           content: result.text,
@@ -575,10 +638,11 @@ export struct BrowserView {
         alignment: DialogAlignment.Bottom,
         customStyle: true,
         width: '100%',
-        autoCancel: true
+        autoCancel: true,
+        openAnimation: MiuixMotion.dialogOpen(),
+        closeAnimation: MiuixMotion.dialogClose()
       });
-      this.activeDialogController = controller;
-      controller.open();
+      this.activeDialogController.open();
     } catch (err) {
       this.showToast(this.extractErrorMessage(err, '无法以文本打开此文件'));
     }
@@ -586,7 +650,7 @@ export struct BrowserView {
 
   private openSortFilterSheet(): void {
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: SortFilterSheet({
         currentField: this.sortField,
         currentOrder: this.sortOrder,
@@ -595,22 +659,25 @@ export struct BrowserView {
         onApply: (field: SortField, order: SortOrder, mode: ViewMode) => {
           this.sortField = field;
           this.sortOrder = order;
-          this.viewMode = mode;
           const prefs = PreferencesService.getInstance();
           prefs.setSortField(field);
           prefs.setSortOrder(order);
           prefs.setDefaultViewMode(mode);
           AppStorage.setOrCreate('defaultViewMode', mode);
-          this.refreshDirectory();
+          runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
+            this.viewMode = mode;
+            this.refreshDirectory();
+          });
         }
       }),
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private openImportPicker(): void {
@@ -623,19 +690,124 @@ export struct BrowserView {
       this.showToast('当前目录不可用');
       return;
     }
-    SystemPickerService.importFilesToDir(context, this.currentDirPath).then((imported: string[]) => {
-      if (imported.length > 0) {
-        this.notifyWorkspaceMutated();
-        this.showToast(`已导入 ${imported.length} 个文件`);
+    const dirLabel = FileSystemService.baseName(this.currentDirPath);
+    const options: FileActionOption[] = [
+      {
+        id: 'import_folder',
+        label: '导入文件夹',
+        symbol: $r('sys.symbol.folder_fill'),
+        isDanger: false
+      },
+      {
+        id: 'import_files',
+        label: '导入文件（可多选）',
+        symbol: $r('sys.symbol.doc_plaintext'),
+        isDanger: false
       }
-    }).catch((err: Object) => {
-      this.showToast(this.extractErrorMessage(err, '导入文件失败'));
+    ];
+
+    this.closeActiveDialog();
+    this.activeDialogController = new CustomDialogController({
+      builder: FileActionSheet({
+        title: '导入到当前目录',
+        subtitle: dirLabel.length > 0 && dirLabel !== '/' ? dirLabel : '当前目录',
+        category: FileCategory.FOLDER,
+        options: options,
+        colors: this.colors,
+        onSelect: (optionId: string) => {
+          if (optionId === 'import_folder') {
+            this.importFolderFromSystem().catch(() => {
+              // Handled inside importFolderFromSystem
+            });
+          } else if (optionId === 'import_files') {
+            this.importFilesFromSystem().catch(() => {
+              // Handled inside importFilesFromSystem
+            });
+          }
+        }
+      }),
+      alignment: DialogAlignment.Bottom,
+      customStyle: true,
+      width: '100%',
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
+    this.activeDialogController.open();
+  }
+
+  private async importFolderFromSystem(): Promise<void> {
+    const context = this.getAbilityContext();
+    if (context === null) {
+      this.showToast('无法获取应用上下文');
+      return;
+    }
+    if (this.currentDirPath.length === 0) {
+      this.showToast('当前目录不可用');
+      return;
+    }
+    try {
+      const uris = await SystemPickerService.pickFolderUris(context);
+      if (uris.length === 0) {
+        return;
+      }
+      this.showProgressDialog('正在导入文件夹', '正在复制目录与文件，请稍候...');
+      try {
+        const res = await SystemPickerService.importFolderUrisToDir(uris, this.currentDirPath);
+        if (res.importedPaths.length > 0) {
+          this.notifyWorkspaceMutated();
+          if (res.importedPaths.length === 1) {
+            const folderName = FileSystemService.baseName(res.importedPaths[0]);
+            if (res.fileCount > 0) {
+              this.showToast(`已导入文件夹「${folderName}」（${res.fileCount} 个文件）`);
+            } else {
+              this.showToast(`已导入空文件夹「${folderName}」`);
+            }
+          } else {
+            this.showToast(`已导入 ${res.importedPaths.length} 个文件夹（共 ${res.fileCount} 个文件）`);
+          }
+        }
+      } finally {
+        this.closeProgressDialog();
+      }
+    } catch (err) {
+      this.showToast(this.extractErrorMessage(err, '导入文件夹失败'));
+    }
+  }
+
+  private async importFilesFromSystem(): Promise<void> {
+    const context = this.getAbilityContext();
+    if (context === null) {
+      this.showToast('无法获取应用上下文');
+      return;
+    }
+    if (this.currentDirPath.length === 0) {
+      this.showToast('当前目录不可用');
+      return;
+    }
+    try {
+      const uris = await SystemPickerService.pickFileUris(context);
+      if (uris.length === 0) {
+        return;
+      }
+      this.showProgressDialog('正在导入文件', `正在复制 ${uris.length} 个文件...`);
+      try {
+        const imported = await SystemPickerService.importFileUrisToDir(uris, this.currentDirPath);
+        if (imported.length > 0) {
+          this.notifyWorkspaceMutated();
+          this.showToast(`已导入 ${imported.length} 个文件`);
+        }
+      } finally {
+        this.closeProgressDialog();
+      }
+    } catch (err) {
+      this.showToast(this.extractErrorMessage(err, '导入文件失败'));
+    }
   }
 
   private openNewFolderDialog(): void {
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: MiuixInputDialog({
         title: '新建文件夹',
         message: '请输入新文件夹名称',
@@ -658,10 +830,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private buildFileActionOptions(item: FileItem): FileActionOption[] {
@@ -750,7 +923,7 @@ export struct BrowserView {
   private openFileActionSheet(item: FileItem): void {
     const options = this.buildFileActionOptions(item);
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: FileActionSheet({
         title: item.name,
         subtitle: this.formatItemSubtitle(item),
@@ -764,10 +937,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private handleFileActionSelect(item: FileItem, optionId: string): void {
@@ -784,11 +958,15 @@ export struct BrowserView {
       this.openRenameDialog(item);
     } else if (optionId === 'copy') {
       const nextClip: ClipboardState = { mode: 'copy', paths: [item.path] };
-      this.clipboard = nextClip;
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.clipboard = nextClip;
+      });
       this.showToast('已复制，前往目标目录粘贴');
     } else if (optionId === 'move') {
       const nextClip: ClipboardState = { mode: 'move', paths: [item.path] };
-      this.clipboard = nextClip;
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.clipboard = nextClip;
+      });
       this.showToast('已选择移动，前往目标目录粘贴');
     } else if (optionId === 'export') {
       this.exportFileItem(item);
@@ -807,7 +985,7 @@ export struct BrowserView {
     initialPassword: string
   ): void {
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: ExtractDialog({
         archivePath: archiveItem.path,
         archiveName: archiveItem.name,
@@ -824,10 +1002,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private async runExtractArchive(archiveItem: FileItem, config: ExtractConfig): Promise<void> {
@@ -871,7 +1050,7 @@ export struct BrowserView {
     const defaultName = FileSystemService.uniqueName(this.currentDirPath, `${baseName}.zip`);
 
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: CompressDialog({
         sourceCount: sourcePaths.length,
         defaultName: defaultName,
@@ -884,10 +1063,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private async runCompressPaths(sourcePaths: string[], config: CompressConfig): Promise<void> {
@@ -921,7 +1101,7 @@ export struct BrowserView {
 
   private openRenameDialog(item: FileItem): void {
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: MiuixInputDialog({
         title: '重命名',
         message: '',
@@ -944,10 +1124,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private exportFileItem(item: FileItem): void {
@@ -1012,7 +1193,7 @@ export struct BrowserView {
     rows.push(rowPath);
 
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: MiuixInfoDialog({
         title: '属性详情',
         rows: rows,
@@ -1021,10 +1202,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private openDeleteConfirmDialog(paths: string[], singleLabel: string): void {
@@ -1037,7 +1219,7 @@ export struct BrowserView {
     const targetPaths = paths.slice();
 
     this.closeActiveDialog();
-    const controller = new CustomDialogController({
+    this.activeDialogController = new CustomDialogController({
       builder: MiuixConfirmDialog({
         title: '确认删除',
         message: msg,
@@ -1072,10 +1254,11 @@ export struct BrowserView {
       alignment: DialogAlignment.Center,
       customStyle: true,
       width: '90%',
-      autoCancel: true
+      autoCancel: true,
+      openAnimation: MiuixMotion.dialogOpen(),
+      closeAnimation: MiuixMotion.dialogClose()
     });
-    this.activeDialogController = controller;
-    controller.open();
+    this.activeDialogController.open();
   }
 
   private stageClipboardFromSelection(mode: 'copy' | 'move'): void {
@@ -1086,8 +1269,11 @@ export struct BrowserView {
       mode: mode,
       paths: this.selectedPaths.slice()
     };
-    this.clipboard = clip;
-    this.exitSelectionMode();
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.clipboard = clip;
+      this.selectionMode = false;
+      this.selectedPaths = [];
+    });
     this.showToast(mode === 'copy'
       ? `已复制 ${clip.paths.length} 项，前往目标目录粘贴`
       : `已剪切 ${clip.paths.length} 项，前往目标目录粘贴`);
@@ -1114,7 +1300,9 @@ export struct BrowserView {
         }
       }
     }
-    this.clipboard = null;
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.clipboard = null;
+    });
     this.notifyWorkspaceMutated();
     if (firstError.length > 0) {
       this.showToast(firstError);
@@ -1134,12 +1322,16 @@ export struct BrowserView {
       .width(36)
       .height(36)
       .backgroundColor(this.showSearch ? this.colors.primaryContainer : this.colors.surfaceContainerHigh)
+      .animation(MiuixMotion.easeFast())
+      .clickEffect(MiuixMotion.CLICK_LIGHT)
       .onClick(() => {
-        this.showSearch = !this.showSearch;
-        if (!this.showSearch) {
-          this.searchQuery = '';
-        }
-        this.refreshDirectory();
+        runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+          this.showSearch = !this.showSearch;
+          if (!this.showSearch) {
+            this.searchQuery = '';
+          }
+          this.refreshDirectory();
+        });
       })
 
       Button({ type: ButtonType.Circle }) {
@@ -1150,6 +1342,7 @@ export struct BrowserView {
       .width(36)
       .height(36)
       .backgroundColor(this.colors.surfaceContainerHigh)
+      .clickEffect(MiuixMotion.CLICK_LIGHT)
       .onClick(() => {
         this.openSortFilterSheet();
       })
@@ -1162,6 +1355,7 @@ export struct BrowserView {
       .width(36)
       .height(36)
       .backgroundColor(this.colors.surfaceContainerHigh)
+      .clickEffect(MiuixMotion.CLICK_LIGHT)
       .onClick(() => {
         this.openImportPicker();
       })
@@ -1174,6 +1368,7 @@ export struct BrowserView {
       .width(36)
       .height(36)
       .backgroundColor(this.colors.surfaceContainerHigh)
+      .clickEffect(MiuixMotion.CLICK_LIGHT)
       .onClick(() => {
         this.openNewFolderDialog();
       })
@@ -1203,7 +1398,9 @@ export struct BrowserView {
           width: this.activeRootId === 'workspace' ? 0 : 0.5,
           color: this.colors.outline
         })
+        .animation(MiuixMotion.springSnappy())
         .alignItems(VerticalAlign.Center)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.switchRoot('workspace');
         })
@@ -1227,7 +1424,9 @@ export struct BrowserView {
             width: this.activeRootId === 'download' ? 0 : 0.5,
             color: this.colors.outline
           })
+          .animation(MiuixMotion.springSnappy())
           .alignItems(VerticalAlign.Center)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.switchRoot('download');
           })
@@ -1246,7 +1445,9 @@ export struct BrowserView {
           .padding({ left: 14, right: 14 })
           .borderRadius(MiuixTokens.radius.pill)
           .backgroundColor(this.colors.primaryContainer)
+          .animation(MiuixMotion.springSnappy())
           .alignItems(VerticalAlign.Center)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.authorizeDownloadRoot();
           })
@@ -1256,112 +1457,130 @@ export struct BrowserView {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
+    .align(Alignment.Start)
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
   buildSearchBar(): void {
     if (this.showSearch) {
-      Row({ space: 8 }) {
-        SymbolGlyph($r('sys.symbol.magnifyingglass'))
-          .fontSize(16)
-          .fontColor([this.colors.onSurfaceVariant])
+      Column() {
+        Row({ space: 8 }) {
+          SymbolGlyph($r('sys.symbol.magnifyingglass'))
+            .fontSize(16)
+            .fontColor([this.colors.onSurfaceVariant])
 
-        TextInput({ text: this.searchQuery, placeholder: '搜索当前目录文件...' })
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(MiuixTokens.typography.body)
-          .fontColor(this.colors.onSurface)
-          .placeholderColor(this.colors.onSurfaceSecondary)
-          .caretColor(this.colors.primary)
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 0, right: 0 })
-          .onChange((val: string) => {
-            this.searchQuery = val;
-            this.refreshDirectory();
-          })
+          TextInput({ text: this.searchQuery, placeholder: '搜索当前目录文件...' })
+            .layoutWeight(1)
+            .height(38)
+            .fontSize(MiuixTokens.typography.body)
+            .fontColor(this.colors.onSurface)
+            .placeholderColor(this.colors.onSurfaceSecondary)
+            .caretColor(this.colors.primary)
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 0, right: 0 })
+            .onChange((val: string) => {
+              this.searchQuery = val;
+              this.refreshDirectory();
+            })
 
-        if (this.searchQuery.length > 0) {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.xmark_circle'))
-              .fontSize(16)
-              .fontColor([this.colors.onSurfaceSecondary])
+          if (this.searchQuery.length > 0) {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.xmark_circle'))
+                .fontSize(16)
+                .fontColor([this.colors.onSurfaceSecondary])
+            }
+            .width(28)
+            .height(28)
+            .backgroundColor(Color.Transparent)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
+            .transition(MiuixMotion.popScaleTransition())
+            .onClick(() => {
+              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                this.searchQuery = '';
+                this.refreshDirectory();
+              });
+            })
           }
-          .width(28)
-          .height(28)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => {
-            this.searchQuery = '';
-            this.refreshDirectory();
-          })
         }
+        .width('100%')
+        .height(42)
+        .padding({ left: 14, right: 10 })
+        .borderRadius(MiuixTokens.radius.pill)
+        .backgroundColor(this.colors.surfaceContainer)
+        .border({ width: 0.5, color: this.colors.outline })
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .height(42)
-      .padding({ left: 14, right: 10 })
-      .margin({ left: 12, right: 12, bottom: 8 })
-      .borderRadius(MiuixTokens.radius.pill)
-      .backgroundColor(this.colors.surfaceContainer)
-      .border({ width: 0.5, color: this.colors.outline })
-      .alignItems(VerticalAlign.Center)
+      .padding({ left: 12, right: 12, bottom: 8 })
+      .transition(MiuixMotion.fadeSlideDown(10))
     }
   }
 
   @Builder
   buildClipboardBar(): void {
     if (this.clipboard !== null && this.clipboard.paths.length > 0) {
-      Row({ space: 10 }) {
-        Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph(this.clipboard.mode === 'copy' ? $r('sys.symbol.doc') : $r('sys.symbol.folder'))
-            .fontSize(16)
-            .fontColor([this.colors.primary])
+      Column() {
+        Row({ space: 10 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph(this.clipboard.mode === 'copy' ? $r('sys.symbol.doc') : $r('sys.symbol.folder'))
+              .fontSize(16)
+              .fontColor([this.colors.primary])
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(10)
+          .backgroundColor(this.colors.primaryContainer)
+
+          Text(this.clipboard.mode === 'copy'
+            ? `已复制 ${this.clipboard.paths.length} 项`
+            : `准备移动 ${this.clipboard.paths.length} 项`)
+            .fontSize(MiuixTokens.typography.subhead)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.colors.onSurface)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+          Button('粘贴到此')
+            .height(32)
+            .padding({ left: 12, right: 12 })
+            .fontSize(MiuixTokens.typography.caption)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.colors.onPrimary)
+            .backgroundColor(this.colors.primary)
+            .borderRadius(MiuixTokens.radius.pill)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
+            .onClick(() => {
+              this.pasteClipboardHere();
+            })
+
+          Button('取消')
+            .height(32)
+            .padding({ left: 10, right: 10 })
+            .fontSize(MiuixTokens.typography.caption)
+            .fontColor(this.colors.onSurfaceVariant)
+            .backgroundColor(this.colors.surfaceContainerHigh)
+            .borderRadius(MiuixTokens.radius.pill)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
+            .onClick(() => {
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.clipboard = null;
+              });
+            })
         }
-        .width(32)
-        .height(32)
-        .borderRadius(10)
-        .backgroundColor(this.colors.primaryContainer)
-
-        Text(this.clipboard.mode === 'copy'
-          ? `已复制 ${this.clipboard.paths.length} 项`
-          : `准备移动 ${this.clipboard.paths.length} 项`)
-          .fontSize(MiuixTokens.typography.subhead)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.colors.onSurface)
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-        Button('粘贴到此')
-          .height(32)
-          .padding({ left: 12, right: 12 })
-          .fontSize(MiuixTokens.typography.caption)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.colors.onPrimary)
-          .backgroundColor(this.colors.primary)
-          .borderRadius(MiuixTokens.radius.pill)
-          .onClick(() => {
-            this.pasteClipboardHere();
-          })
-
-        Button('取消')
-          .height(32)
-          .padding({ left: 10, right: 10 })
-          .fontSize(MiuixTokens.typography.caption)
-          .fontColor(this.colors.onSurfaceVariant)
-          .backgroundColor(this.colors.surfaceContainerHigh)
-          .borderRadius(MiuixTokens.radius.pill)
-          .onClick(() => {
-            this.clipboard = null;
-          })
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+        .borderRadius(MiuixTokens.radius.card)
+        .backgroundColor(this.colors.surfaceContainerElevated)
+        .border({ width: 0.5, color: this.colors.outline })
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .margin({ left: 12, right: 12, bottom: 8 })
-      .borderRadius(MiuixTokens.radius.card)
-      .backgroundColor(this.colors.surfaceContainerElevated)
-      .border({ width: 0.5, color: this.colors.outline })
-      .alignItems(VerticalAlign.Center)
+      .padding({ left: 12, right: 12, bottom: 8 })
+      .transition(MiuixMotion.fadeSlideDown(10))
     }
   }
 
@@ -1402,6 +1621,7 @@ export struct BrowserView {
               .fontColor([this.isPathSelected(item.path) ? this.colors.primary : '#CCFFFFFF'])
           }
           .margin({ top: 6, right: 6 })
+          .transition(MiuixMotion.popScaleTransition())
         } else {
           Button({ type: ButtonType.Circle }) {
             SymbolGlyph($r('sys.symbol.dot_grid_1x2'))
@@ -1412,6 +1632,8 @@ export struct BrowserView {
           .height(28)
           .margin({ top: 6, right: 6 })
           .backgroundColor(this.colors.isDark ? '#991C1C1E' : '#CCF5F5F7')
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .transition(MiuixMotion.popScaleTransition())
           .onClick(() => {
             this.openFileActionSheet(item);
           })
@@ -1447,6 +1669,8 @@ export struct BrowserView {
       width: this.isPathSelected(item.path) ? 1 : 0.5,
       color: this.isPathSelected(item.path) ? this.colors.primary : this.colors.divider
     })
+    .animation(MiuixMotion.easeFast())
+    .clickEffect(MiuixMotion.CLICK_CARD)
     .onClick(() => {
       this.handleItemClick(item);
     })
@@ -1480,6 +1704,7 @@ export struct BrowserView {
         .height(48)
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.toggleSelectAll();
         })
@@ -1497,6 +1722,7 @@ export struct BrowserView {
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .enabled(this.selectedPaths.length > 0)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.openCompressDialog(this.selectedPaths.slice());
         })
@@ -1514,6 +1740,7 @@ export struct BrowserView {
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .enabled(this.selectedPaths.length > 0)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.stageClipboardFromSelection('copy');
         })
@@ -1531,6 +1758,7 @@ export struct BrowserView {
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .enabled(this.selectedPaths.length > 0)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.stageClipboardFromSelection('move');
         })
@@ -1548,6 +1776,7 @@ export struct BrowserView {
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .enabled(this.selectedPaths.length > 0)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           const firstName = this.selectedPaths.length === 1
             ? FileSystemService.baseName(this.selectedPaths[0])
@@ -1567,6 +1796,7 @@ export struct BrowserView {
         .height(48)
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.exitSelectionMode();
         })
@@ -1635,8 +1865,8 @@ export struct BrowserView {
                 MiuixEmptyState({
                   symbol: $r('sys.symbol.folder'),
                   title: '文件夹为空',
-                  description: '可以导入设备文件或新建文件夹开始整理归档',
-                  actionLabel: '导入文件',
+                  description: '可以导入文件夹、文件或新建文件夹开始整理归档',
+                  actionLabel: '导入文件或文件夹',
                   colors: this.colors,
                   onAction: () => {
                     this.openImportPicker();
@@ -1648,7 +1878,11 @@ export struct BrowserView {
             .padding({ bottom: this.bottomInsetVp + (this.selectionMode ? 76 : 0) })
           }
           .layoutWeight(1)
+          .width('100%')
+          .align(Alignment.Center)
           .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .transition(MiuixMotion.contentFadeSlide(12))
         } else if (this.viewMode === ViewMode.LIST) {
           Scroll(this.listScroller) {
             Column() {
@@ -1694,15 +1928,26 @@ export struct BrowserView {
             }
             .width('100%')
             .padding({ top: 4, bottom: this.bottomInsetVp + (this.selectionMode ? 76 : 12) })
+            .opacity(this.contentOpacity)
+            .translate({ y: this.contentOffsetY })
           }
           .layoutWeight(1)
+          .width('100%')
+          .align(Alignment.TopStart)
           .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .transition(MiuixMotion.contentFadeSlide(12))
           .onDidScroll(() => {
             const offsetObj = this.listScroller.currentOffset();
             const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
-            const nextCollapsed = yOff > 16;
-            if (nextCollapsed !== this.isHeaderCollapsed) {
-              this.isHeaderCollapsed = nextCollapsed;
+            if (!this.isHeaderCollapsed && yOff > 28) {
+              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                this.isHeaderCollapsed = true;
+              });
+            } else if (this.isHeaderCollapsed && yOff < 8) {
+              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                this.isHeaderCollapsed = false;
+              });
             }
           })
         } else {
@@ -1717,14 +1962,24 @@ export struct BrowserView {
           .columnsGap(10)
           .rowsGap(10)
           .layoutWeight(1)
+          .width('100%')
           .padding({ left: 12, right: 12, top: 4, bottom: this.bottomInsetVp + (this.selectionMode ? 76 : 12) })
           .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .opacity(this.contentOpacity)
+          .translate({ y: this.contentOffsetY })
+          .transition(MiuixMotion.contentFadeSlide(12))
           .onDidScroll(() => {
             const offsetObj = this.gridScroller.currentOffset();
             const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
-            const nextCollapsed = yOff > 16;
-            if (nextCollapsed !== this.isHeaderCollapsed) {
-              this.isHeaderCollapsed = nextCollapsed;
+            if (!this.isHeaderCollapsed && yOff > 28) {
+              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                this.isHeaderCollapsed = true;
+              });
+            } else if (this.isHeaderCollapsed && yOff < 8) {
+              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                this.isHeaderCollapsed = false;
+              });
             }
           })
         }
@@ -1739,10 +1994,12 @@ export struct BrowserView {
         .width('100%')
         .padding({ left: 14, right: 14, bottom: this.bottomInsetVp + 4 })
         .hitTestBehavior(HitTestMode.Transparent)
+        .transition(MiuixMotion.slideUpFromBottom(44))
       }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.colors.surface)
+    .animation(MiuixMotion.easeStandard())
   }
 }

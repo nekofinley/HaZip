@@ -1,4 +1,5 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
+import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from './MiuixTheme';
 
 @Component
@@ -21,6 +22,7 @@ export struct MiuixCard {
       .width('100%')
       .padding(this.cardPadding)
       .backgroundColor(this.colors.surfaceContainer)
+      .animation(MiuixMotion.easeStandard())
       .borderRadius(this.cardRadius)
       .clip(true)
     }

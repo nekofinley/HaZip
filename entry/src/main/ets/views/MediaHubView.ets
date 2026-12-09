@@ -5,6 +5,7 @@ import { FileItem } from '../model/FileModels';
 import { AudioPlayerSnapshot, AudioTrack, ImageItem, ImageViewerParams } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider, MiuixSectionHeader } from '../design/MiuixCard';
 import { MiuixEmptyState } from '../design/MiuixEmptyState';
@@ -27,6 +28,8 @@ export struct MediaHubView {
   @State audios: FileItem[] = [];
   @State isHeaderCollapsed: boolean = false;
   @State audioSnapshot: AudioPlayerSnapshot = createEmptyAudioSnapshot();
+  @State segInnerWidth: number = 0;
+  @State refreshSpinDeg: number = 0;
 
   private imageGridScroller: Scroller = new Scroller();
   private audioScrollScroller: Scroller = new Scroller();
@@ -202,11 +205,16 @@ export struct MediaHubView {
         SymbolGlyph($r('sys.symbol.arrow_clockwise'))
           .fontSize(18)
           .fontColor([this.colors.onSurface])
+          .rotate({ angle: this.refreshSpinDeg })
       }
       .width(36)
       .height(36)
       .backgroundColor(this.colors.surfaceContainerHigh)
+      .clickEffect(MiuixMotion.CLICK_LIGHT)
       .onClick(() => {
+        runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
+          this.refreshSpinDeg += 360;
+        });
         this.scanMedia();
         this.showToast('媒体库已刷新');
       })
@@ -216,57 +224,82 @@ export struct MediaHubView {
 
   @Builder
   buildSegmentedControl(): void {
-    Row() {
-      Row({ space: 6 }) {
-        SymbolGlyph($r('sys.symbol.picture_fill'))
-          .fontSize(15)
-          .fontColor([this.activeSegment === 0 ? this.colors.onPrimary : this.colors.onSurfaceVariant])
+    Column() {
+      Stack({ alignContent: Alignment.Start }) {
+        Row()
+          .width(this.segInnerWidth > 0 ? this.segInnerWidth / 2 : '50%')
+          .height(36)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(this.colors.primary)
+          .translate({ x: this.activeSegment === 1 ? (this.segInnerWidth / 2) : 0 })
+          .animation(MiuixMotion.springSnappy())
 
-        Text(`图片 (${this.images.length})`)
-          .fontSize(MiuixTokens.typography.subhead)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.activeSegment === 0 ? this.colors.onPrimary : this.colors.onSurfaceVariant)
+        Row() {
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.picture_fill'))
+              .fontSize(15)
+              .fontColor([this.activeSegment === 0 ? this.colors.onPrimary : this.colors.onSurfaceVariant])
+
+            Text(`图片 (${this.images.length})`)
+              .fontSize(MiuixTokens.typography.subhead)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.activeSegment === 0 ? this.colors.onPrimary : this.colors.onSurfaceVariant)
+          }
+          .layoutWeight(1)
+          .height(36)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(Color.Transparent)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+              this.activeSegment = 0;
+              this.isHeaderCollapsed = false;
+            });
+          })
+
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.music_fill'))
+              .fontSize(15)
+              .fontColor([this.activeSegment === 1 ? this.colors.onPrimary : this.colors.onSurfaceVariant])
+
+            Text(`音频 (${this.audios.length})`)
+              .fontSize(MiuixTokens.typography.subhead)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.activeSegment === 1 ? this.colors.onPrimary : this.colors.onSurfaceVariant)
+          }
+          .layoutWeight(1)
+          .height(36)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(Color.Transparent)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+              this.activeSegment = 1;
+              this.isHeaderCollapsed = false;
+            });
+          })
+        }
+        .width('100%')
+        .height(36)
+        .alignItems(VerticalAlign.Center)
       }
-      .layoutWeight(1)
-      .height(36)
+      .width('100%')
+      .padding(4)
       .borderRadius(MiuixTokens.radius.pill)
-      .backgroundColor(this.activeSegment === 0 ? this.colors.primary : Color.Transparent)
-      .justifyContent(FlexAlign.Center)
-      .alignItems(VerticalAlign.Center)
-      .animation({ duration: 180, curve: Curve.EaseOut })
-      .onClick(() => {
-        this.activeSegment = 0;
-        this.isHeaderCollapsed = false;
-      })
-
-      Row({ space: 6 }) {
-        SymbolGlyph($r('sys.symbol.music_fill'))
-          .fontSize(15)
-          .fontColor([this.activeSegment === 1 ? this.colors.onPrimary : this.colors.onSurfaceVariant])
-
-        Text(`音频 (${this.audios.length})`)
-          .fontSize(MiuixTokens.typography.subhead)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.activeSegment === 1 ? this.colors.onPrimary : this.colors.onSurfaceVariant)
-      }
-      .layoutWeight(1)
-      .height(36)
-      .borderRadius(MiuixTokens.radius.pill)
-      .backgroundColor(this.activeSegment === 1 ? this.colors.primary : Color.Transparent)
-      .justifyContent(FlexAlign.Center)
-      .alignItems(VerticalAlign.Center)
-      .animation({ duration: 180, curve: Curve.EaseOut })
-      .onClick(() => {
-        this.activeSegment = 1;
-        this.isHeaderCollapsed = false;
+      .backgroundColor(this.colors.surfaceContainerHigh)
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        const innerVal = Math.max(0, Number(newVal.width) - 8);
+        if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.segInnerWidth) > 0.5) {
+          this.segInnerWidth = innerVal;
+        }
       })
     }
     .width('100%')
-    .padding(4)
-    .margin({ left: 16, right: 16, top: 2, bottom: 10 })
-    .borderRadius(MiuixTokens.radius.pill)
-    .backgroundColor(this.colors.surfaceContainerHigh)
-    .alignItems(VerticalAlign.Center)
+    .padding({ left: 16, right: 16, top: 2, bottom: 10 })
   }
 
   @Builder
@@ -289,7 +322,10 @@ export struct MediaHubView {
         .padding({ bottom: this.bottomInsetVp })
       }
       .layoutWeight(1)
+      .width('100%')
+      .align(Alignment.Center)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     } else {
       Grid(this.imageGridScroller) {
         ForEach(this.images, (item: FileItem, index: number) => {
@@ -318,6 +354,7 @@ export struct MediaHubView {
             .borderRadius(14)
             .clip(true)
             .border({ width: 0.5, color: this.colors.divider })
+            .clickEffect(MiuixMotion.CLICK_CARD)
             .onClick(() => {
               this.openImageAt(index);
             })
@@ -328,14 +365,21 @@ export struct MediaHubView {
       .columnsGap(8)
       .rowsGap(8)
       .layoutWeight(1)
+      .width('100%')
       .padding({ left: 12, right: 12, top: 4, bottom: this.bottomInsetVp + 12 })
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .onDidScroll(() => {
         const offsetObj = this.imageGridScroller.currentOffset();
         const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
-        const nextCollapsed = yOff > 16;
-        if (nextCollapsed !== this.isHeaderCollapsed) {
-          this.isHeaderCollapsed = nextCollapsed;
+        if (!this.isHeaderCollapsed && yOff > 28) {
+          runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+            this.isHeaderCollapsed = true;
+          });
+        } else if (this.isHeaderCollapsed && yOff < 8) {
+          runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+            this.isHeaderCollapsed = false;
+          });
         }
       })
     }
@@ -361,7 +405,10 @@ export struct MediaHubView {
         .padding({ bottom: this.bottomInsetVp })
       }
       .layoutWeight(1)
+      .width('100%')
+      .align(Alignment.Center)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     } else {
       Scroll(this.audioScrollScroller) {
         Column() {
@@ -406,6 +453,7 @@ export struct MediaHubView {
               .padding({ left: 14, right: 14 })
               .backgroundColor(this.colors.primary)
               .borderRadius(MiuixTokens.radius.pill)
+              .clickEffect(MiuixMotion.CLICK_CARD)
               .onClick(() => {
                 this.playAllAudio();
               })
@@ -440,6 +488,7 @@ export struct MediaHubView {
                     .height(40)
                     .borderRadius(12)
                     .backgroundColor(this.isTrackActive(item.path) ? this.colors.primaryContainer : this.colors.audioBg)
+                    .animation(MiuixMotion.easeFast())
 
                     Column({ space: 3 }) {
                       Text(FileSystemService.stemName(item.name))
@@ -476,7 +525,9 @@ export struct MediaHubView {
                   .constraintSize({ minHeight: 62 })
                   .padding({ left: 14, right: 16, top: 10, bottom: 10 })
                   .backgroundColor(this.isTrackActive(item.path) ? this.colors.primaryContainer : Color.Transparent)
+                  .animation(MiuixMotion.easeFast())
                   .alignItems(VerticalAlign.Center)
+                  .clickEffect(MiuixMotion.CLICK_ROW)
                   .onClick(() => {
                     this.handleAudioRowClick(index);
                   })
@@ -495,13 +546,21 @@ export struct MediaHubView {
         .padding({ top: 4, bottom: this.bottomInsetVp + 12 })
       }
       .layoutWeight(1)
+      .width('100%')
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .onDidScroll(() => {
         const offsetObj = this.audioScrollScroller.currentOffset();
         const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
-        const nextCollapsed = yOff > 16;
-        if (nextCollapsed !== this.isHeaderCollapsed) {
-          this.isHeaderCollapsed = nextCollapsed;
+        if (!this.isHeaderCollapsed && yOff > 28) {
+          runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+            this.isHeaderCollapsed = true;
+          });
+        } else if (this.isHeaderCollapsed && yOff < 8) {
+          runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+            this.isHeaderCollapsed = false;
+          });
         }
       })
     }
@@ -523,13 +582,24 @@ export struct MediaHubView {
       this.buildSegmentedControl()
 
       if (this.activeSegment === 0) {
-        this.buildImagesTab()
+        Column() {
+          this.buildImagesTab()
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .transition(MiuixMotion.contentFadeSlide(12))
       } else {
-        this.buildAudiosTab()
+        Column() {
+          this.buildAudiosTab()
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .transition(MiuixMotion.contentFadeSlide(12))
       }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.colors.surface)
+    .animation(MiuixMotion.easeStandard())
   }
 }

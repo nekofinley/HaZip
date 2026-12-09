@@ -1,6 +1,7 @@
 import { AudioPlayerSnapshot, AudioTrack, PlayMode } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { MiuixCard, MiuixDivider, MiuixSectionHeader } from '../design/MiuixCard';
 import { AudioPlayerService } from '../services/AudioPlayerService';
 import { FileSystemService } from '../services/FileSystemService';
@@ -16,6 +17,65 @@ export struct AudioPlayerSheet {
   onClose?: () => void;
   @State isDraggingSlider: boolean = false;
   @State dragMs: number = 0;
+  @State sheetEntered: boolean = false;
+  private isClosing: boolean = false;
+  private isAlive: boolean = true;
+  private enterTimerId: number = -1;
+  private closeTimerId: number = -1;
+
+  aboutToAppear(): void {
+    this.isAlive = true;
+    this.isClosing = false;
+    this.sheetEntered = false;
+    this.enterTimerId = setTimeout(() => {
+      this.enterTimerId = -1;
+      if (!this.isAlive) {
+        return;
+      }
+      runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
+        this.sheetEntered = true;
+      });
+    }, 16);
+  }
+
+  aboutToDisappear(): void {
+    this.isAlive = false;
+    if (this.enterTimerId >= 0) {
+      clearTimeout(this.enterTimerId);
+      this.enterTimerId = -1;
+    }
+    if (this.closeTimerId >= 0) {
+      clearTimeout(this.closeTimerId);
+      this.closeTimerId = -1;
+    }
+  }
+
+  private requestClose(stopAudio: boolean): void {
+    if (this.isClosing) {
+      return;
+    }
+    this.isClosing = true;
+    runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+      this.sheetEntered = false;
+    });
+    if (this.closeTimerId >= 0) {
+      clearTimeout(this.closeTimerId);
+    }
+    this.closeTimerId = setTimeout(() => {
+      this.closeTimerId = -1;
+      if (!this.isAlive) {
+        return;
+      }
+      if (stopAudio) {
+        AudioPlayerService.getInstance().stopAndClose().catch(() => {
+          // ignore teardown errors
+        });
+      }
+      if (this.onClose) {
+        this.onClose();
+      }
+    }, 175);
+  }
 
   private getEffectiveMs(): number {
     if (this.isDraggingSlider) {
@@ -76,10 +136,9 @@ export struct AudioPlayerSheet {
         .width('100%')
         .height('100%')
         .backgroundColor(this.colors.scrim)
+        .opacity(this.sheetEntered ? 1 : 0)
         .onClick(() => {
-          if (this.onClose) {
-            this.onClose();
-          }
+          this.requestClose(false);
         })
 
       Column() {
@@ -103,10 +162,9 @@ export struct AudioPlayerSheet {
           .width(38)
           .height(38)
           .backgroundColor(this.colors.surfaceVariant)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
-            if (this.onClose) {
-              this.onClose();
-            }
+            this.requestClose(false);
           })
 
           Row({ space: 6 }) {
@@ -133,13 +191,9 @@ export struct AudioPlayerSheet {
           .width(38)
           .height(38)
           .backgroundColor(this.colors.surfaceVariant)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
-            AudioPlayerService.getInstance().stopAndClose().catch(() => {
-              // ignore teardown errors
-            });
-            if (this.onClose) {
-              this.onClose();
-            }
+            this.requestClose(true);
           })
         }
         .width('100%')
@@ -165,6 +219,7 @@ export struct AudioPlayerSheet {
                     SymbolGlyph($r('sys.symbol.waveform'))
                       .fontSize(22)
                       .fontColor(['#D8FFFFFF'])
+                      .transition(MiuixMotion.popScaleTransition())
                   }
                 }
                 .alignItems(HorizontalAlign.Center)
@@ -189,7 +244,7 @@ export struct AudioPlayerSheet {
                 x: this.snapshot.isPlaying ? 1.0 : 0.93,
                 y: this.snapshot.isPlaying ? 1.0 : 0.93
               })
-              .animation({ duration: 260, curve: Curve.EaseOut })
+              .animation(MiuixMotion.springSmooth())
               .margin({ top: 14, bottom: 22 })
 
               Text(this.snapshot.currentTrack !== null ? this.snapshot.currentTrack.title : '未在播放')
@@ -281,6 +336,7 @@ export struct AudioPlayerSheet {
                   .width(42)
                   .height(42)
                   .backgroundColor(this.colors.surfaceContainer)
+                  .clickEffect(MiuixMotion.CLICK_LIGHT)
                   .onClick(() => {
                     AudioPlayerService.getInstance().cyclePlayMode();
                   })
@@ -301,6 +357,7 @@ export struct AudioPlayerSheet {
                 .backgroundColor(Color.Transparent)
                 .enabled(this.snapshot.playlist.length > 1)
                 .opacity(this.snapshot.playlist.length > 1 ? 1.0 : 0.35)
+                .clickEffect(MiuixMotion.CLICK_LIGHT)
                 .onClick(() => {
                   AudioPlayerService.getInstance().previous().catch(() => {
                     // ignore
@@ -328,6 +385,7 @@ export struct AudioPlayerSheet {
                   offsetX: 0,
                   offsetY: 6
                 })
+                .clickEffect(MiuixMotion.CLICK_LIGHT)
                 .onClick(() => {
                   AudioPlayerService.getInstance().togglePlayPause().catch(() => {
                     // ignore
@@ -344,6 +402,7 @@ export struct AudioPlayerSheet {
                 .backgroundColor(Color.Transparent)
                 .enabled(this.snapshot.playlist.length > 1)
                 .opacity(this.snapshot.playlist.length > 1 ? 1.0 : 0.35)
+                .clickEffect(MiuixMotion.CLICK_LIGHT)
                 .onClick(() => {
                   AudioPlayerService.getInstance().next().catch(() => {
                     // ignore
@@ -359,6 +418,7 @@ export struct AudioPlayerSheet {
                     .borderRadius(16)
                     .height(34)
                     .padding({ left: 10, right: 10 })
+                    .clickEffect(MiuixMotion.CLICK_LIGHT)
                     .onClick(() => {
                       this.cyclePlaybackSpeed();
                     })
@@ -408,6 +468,7 @@ export struct AudioPlayerSheet {
                         .backgroundColor(index === this.snapshot.currentIndex
                           ? this.colors.primaryContainer
                           : this.colors.surfaceVariant)
+                        .animation(MiuixMotion.easeFast())
 
                         Column({ space: 2 }) {
                           Text(track.title)
@@ -441,6 +502,7 @@ export struct AudioPlayerSheet {
                       .width('100%')
                       .padding({ left: 16, right: 16, top: 12, bottom: 12 })
                       .alignItems(VerticalAlign.Center)
+                      .clickEffect(MiuixMotion.CLICK_ROW)
                       .onClick(() => {
                         AudioPlayerService.getInstance().playPlaylist(this.snapshot.playlist, index).catch(() => {
                           // ignore
@@ -462,13 +524,18 @@ export struct AudioPlayerSheet {
           .padding({ bottom: 20 })
         }
         .layoutWeight(1)
+        .width('100%')
+        .align(Alignment.Top)
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
       .width('100%')
       .height('90%')
       .borderRadius({ topLeft: 28, topRight: 28 })
       .backgroundColor(this.colors.surface)
       .padding({ bottom: Math.max(this.bottomSafeAreaVp, 16) })
+      .translate({ y: this.sheetEntered ? 0 : 280 })
+      .opacity(this.sheetEntered ? 1 : 0.7)
       .onClick(() => {
         // Absorb clicks so sheet interactions do not dismiss via backdrop
       })

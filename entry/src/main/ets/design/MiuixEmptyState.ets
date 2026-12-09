@@ -1,4 +1,5 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
+import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from './MiuixTheme';
 
 @Component
@@ -48,6 +49,7 @@ export struct MiuixEmptyState {
           .backgroundColor(this.colors.primary)
           .borderRadius(MiuixTokens.radius.pill)
           .margin({ top: 18 })
+          .clickEffect(MiuixMotion.CLICK_CARD)
           .onClick(() => {
             if (this.onAction !== undefined) {
               this.onAction();
@@ -59,6 +61,7 @@ export struct MiuixEmptyState {
     .padding({ left: 24, right: 24, top: 44, bottom: 44 })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
+    .transition(MiuixMotion.contentFadeSlide(14))
   }
 }
 

@@ -1,6 +1,7 @@
 import { AudioPlayerSnapshot, PlayMode } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors } from '../design/MiuixTheme';
+import { MiuixMotion } from '../design/MiuixMotion';
 
 export function createEmptyAudioSnapshot(): AudioPlayerSnapshot {
   return {
@@ -76,6 +77,11 @@ export struct MiniAudioPlayerBar {
             .height(42)
             .borderRadius(13)
             .backgroundColor(this.colors.audioBg)
+            .scale({
+              x: this.snapshot.isPlaying ? 1.0 : 0.94,
+              y: this.snapshot.isPlaying ? 1.0 : 0.94
+            })
+            .animation(MiuixMotion.springSnappy())
 
             Column({ space: 2 }) {
               Text(this.snapshot.currentTrack.title)
@@ -98,6 +104,7 @@ export struct MiniAudioPlayerBar {
           }
           .layoutWeight(1)
           .alignItems(VerticalAlign.Center)
+          .clickEffect(MiuixMotion.CLICK_ROW)
           .onClick(() => {
             if (this.onOpenSheet) {
               this.onOpenSheet();
@@ -120,6 +127,7 @@ export struct MiniAudioPlayerBar {
             .width(38)
             .height(38)
             .backgroundColor(this.colors.primaryContainer)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
               if (this.onTogglePlay) {
                 this.onTogglePlay();
@@ -136,6 +144,7 @@ export struct MiniAudioPlayerBar {
             .backgroundColor(Color.Transparent)
             .enabled(this.snapshot.playlist.length > 1)
             .opacity(this.snapshot.playlist.length > 1 ? 1.0 : 0.35)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
               if (this.onNext) {
                 this.onNext();
@@ -150,6 +159,7 @@ export struct MiniAudioPlayerBar {
             .width(32)
             .height(32)
             .backgroundColor(Color.Transparent)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
               if (this.onClose) {
                 this.onClose();
@@ -173,6 +183,7 @@ export struct MiniAudioPlayerBar {
             .width(this.getProgressPercent())
             .height(2)
             .backgroundColor(this.colors.primary)
+            .animation(MiuixMotion.easeFast())
         }
         .width('100%')
         .height(2)
@@ -187,6 +198,7 @@ export struct MiniAudioPlayerBar {
         offsetX: 0,
         offsetY: 6
       })
+      .animation(MiuixMotion.easeStandard())
       .clip(true)
     }
   }

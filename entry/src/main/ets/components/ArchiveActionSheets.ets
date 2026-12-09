@@ -2,6 +2,7 @@ import { CompressConfig, ExtractConfig } from '../model/ArchiveModels';
 import { FileCategory, SortField, SortOrder, ViewMode } from '../model/FileModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { MiuixDivider } from '../design/MiuixCard';
 import { FileSystemService } from '../services/FileSystemService';
 
@@ -92,8 +93,12 @@ export struct CompressDialog {
   }
 
   private closeDialog(): void {
-    if (this.controller !== undefined) {
-      this.controller.close();
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
     }
   }
 
@@ -198,11 +203,15 @@ export struct CompressDialog {
                     ? this.colors.primary
                     : this.colors.surfaceContainerHigh)
                   .borderRadius(MiuixTokens.radius.pill)
+                  .animation(MiuixMotion.springSnappy())
+                  .clickEffect(MiuixMotion.CLICK_LIGHT)
                   .onClick(() => {
-                    this.selectedFormat = choice.value;
-                    if (choice.value !== 'zip') {
-                      this.enablePassword = false;
-                    }
+                    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                      this.selectedFormat = choice.value;
+                      if (choice.value !== 'zip') {
+                        this.enablePassword = false;
+                      }
+                    });
                   })
               }, (choice: FormatChoice) => choice.value)
             }
@@ -232,8 +241,12 @@ export struct CompressDialog {
                       ? this.colors.primaryContainer
                       : this.colors.surfaceContainerHigh)
                     .borderRadius(MiuixTokens.radius.pill)
+                    .animation(MiuixMotion.springSnappy())
+                    .clickEffect(MiuixMotion.CLICK_LIGHT)
                     .onClick(() => {
-                      this.level = choice.value;
+                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                        this.level = choice.value;
+                      });
                     })
                 }, (choice: LevelChoice) => `${choice.value}`)
               }
@@ -253,14 +266,19 @@ export struct CompressDialog {
                       ? this.colors.primaryContainer
                       : this.colors.surfaceContainerHigh)
                     .borderRadius(MiuixTokens.radius.pill)
+                    .animation(MiuixMotion.springSnappy())
+                    .clickEffect(MiuixMotion.CLICK_LIGHT)
                     .onClick(() => {
-                      this.level = choice.value;
+                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                        this.level = choice.value;
+                      });
                     })
                 }, (choice: LevelChoice) => `${choice.value}`)
               }
               .width('100%')
             }
             .width('100%')
+            .transition(MiuixMotion.fadeSlideDown(8))
           }
 
           if (this.selectedFormat === 'zip') {
@@ -289,7 +307,9 @@ export struct CompressDialog {
                   .selectedColor(this.colors.primary)
                   .switchPointColor(this.colors.onPrimary)
                   .onChange((isOn: boolean) => {
-                    this.enablePassword = isOn;
+                    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                      this.enablePassword = isOn;
+                    });
                   })
               }
               .width('100%')
@@ -311,19 +331,23 @@ export struct CompressDialog {
                   .backgroundColor(this.colors.surfaceContainerHigh)
                   .borderRadius(MiuixTokens.radius.input)
                   .enterKeyType(EnterKeyType.Done)
+                  .transition(MiuixMotion.fadeSlideDown(8))
                   .onChange((val: string) => {
                     this.password = val;
                   })
               }
             }
             .width('100%')
+            .transition(MiuixMotion.fadeSlideDown(8))
           }
         }
         .width('100%')
         .padding({ top: 16, bottom: 4 })
       }
       .constraintSize({ maxHeight: 420 })
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .width('100%')
 
       Row({ space: 12 }) {
@@ -335,6 +359,7 @@ export struct CompressDialog {
           .fontColor(this.colors.onSurface)
           .backgroundColor(this.colors.surfaceContainerHigh)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.closeDialog();
           })
@@ -347,6 +372,7 @@ export struct CompressDialog {
           .fontColor(this.colors.onPrimary)
           .backgroundColor(this.colors.primary)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.handleConfirm();
           })
@@ -399,8 +425,12 @@ export struct ExtractDialog {
   }
 
   private closeDialog(): void {
-    if (this.controller !== undefined) {
-      this.controller.close();
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
     }
   }
 
@@ -577,8 +607,11 @@ export struct ExtractDialog {
               .borderRadius(MiuixTokens.radius.input)
               .backgroundColor(this.colors.surfaceContainerHigh)
               .alignItems(VerticalAlign.Center)
+              .clickEffect(MiuixMotion.CLICK_ROW)
               .onClick(() => {
-                this.showPasswordInput = !this.showPasswordInput;
+                runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                  this.showPasswordInput = !this.showPasswordInput;
+                });
               })
             }
 
@@ -621,6 +654,7 @@ export struct ExtractDialog {
                   })
               }
               .width('100%')
+              .transition(MiuixMotion.fadeSlideDown(8))
             }
           }
           .width('100%')
@@ -629,7 +663,9 @@ export struct ExtractDialog {
         .padding({ top: 14, bottom: 4 })
       }
       .constraintSize({ maxHeight: 400 })
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .width('100%')
 
       Row({ space: 12 }) {
@@ -641,6 +677,7 @@ export struct ExtractDialog {
           .fontColor(this.colors.onSurface)
           .backgroundColor(this.colors.surfaceContainerHigh)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.closeDialog();
           })
@@ -653,6 +690,7 @@ export struct ExtractDialog {
           .fontColor(this.colors.onPrimary)
           .backgroundColor(this.colors.primary)
           .borderRadius(MiuixTokens.radius.pill)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.handleConfirm();
           })
@@ -678,8 +716,12 @@ export struct FileActionSheet {
   onSelect?: (optionId: string) => void;
 
   private closeDialog(): void {
-    if (this.controller !== undefined) {
-      this.controller.close();
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
     }
   }
 
@@ -765,6 +807,7 @@ export struct FileActionSheet {
               .width('100%')
               .padding({ left: 20, right: 20, top: 12, bottom: 12 })
               .alignItems(VerticalAlign.Center)
+              .clickEffect(MiuixMotion.CLICK_ROW)
               .onClick(() => {
                 this.closeDialog();
                 if (this.onSelect !== undefined) {
@@ -782,7 +825,9 @@ export struct FileActionSheet {
         .width('100%')
       }
       .constraintSize({ maxHeight: 360 })
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .width('100%')
 
       Button('取消')
@@ -794,6 +839,7 @@ export struct FileActionSheet {
         .backgroundColor(this.colors.surfaceContainerHigh)
         .borderRadius(MiuixTokens.radius.pill)
         .margin({ top: 12 })
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.closeDialog();
         })
@@ -825,8 +871,12 @@ export struct SortFilterSheet {
   }
 
   private closeDialog(): void {
-    if (this.controller !== undefined) {
-      this.controller.close();
+    if (this.controller !== undefined && this.controller !== null) {
+      try {
+        this.controller.close();
+      } catch (err) {
+        // Ignore close failure
+      }
     }
   }
 
@@ -868,6 +918,7 @@ export struct SortFilterSheet {
         .width(32)
         .height(32)
         .backgroundColor(this.colors.surfaceContainerHigh)
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.closeDialog();
         })
@@ -903,8 +954,12 @@ export struct SortFilterSheet {
             .backgroundColor(this.selectedViewMode === ViewMode.LIST
               ? this.colors.primary
               : this.colors.surfaceContainerHigh)
+            .animation(MiuixMotion.springSnappy())
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
-              this.selectedViewMode = ViewMode.LIST;
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedViewMode = ViewMode.LIST;
+              });
             })
 
             Row({ space: 6 }) {
@@ -925,8 +980,12 @@ export struct SortFilterSheet {
             .backgroundColor(this.selectedViewMode === ViewMode.GRID
               ? this.colors.primary
               : this.colors.surfaceContainerHigh)
+            .animation(MiuixMotion.springSnappy())
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
-              this.selectedViewMode = ViewMode.GRID;
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedViewMode = ViewMode.GRID;
+              });
             })
           }
           .width('100%')
@@ -961,8 +1020,11 @@ export struct SortFilterSheet {
                 .width('100%')
                 .padding({ left: 14, right: 14, top: 12, bottom: 12 })
                 .alignItems(VerticalAlign.Center)
+                .clickEffect(MiuixMotion.CLICK_ROW)
                 .onClick(() => {
-                  this.selectedField = choice.value;
+                  runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                    this.selectedField = choice.value;
+                  });
                 })
 
                 if (index < SORT_FIELD_CHOICES.length - 1) {
@@ -1005,8 +1067,12 @@ export struct SortFilterSheet {
             .backgroundColor(this.selectedOrder === SortOrder.ASC
               ? this.colors.primary
               : this.colors.surfaceContainerHigh)
+            .animation(MiuixMotion.springSnappy())
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
-              this.selectedOrder = SortOrder.ASC;
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedOrder = SortOrder.ASC;
+              });
             })
 
             Row({ space: 6 }) {
@@ -1027,8 +1093,12 @@ export struct SortFilterSheet {
             .backgroundColor(this.selectedOrder === SortOrder.DESC
               ? this.colors.primary
               : this.colors.surfaceContainerHigh)
+            .animation(MiuixMotion.springSnappy())
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
-              this.selectedOrder = SortOrder.DESC;
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedOrder = SortOrder.DESC;
+              });
             })
           }
           .width('100%')
@@ -1047,6 +1117,7 @@ export struct SortFilterSheet {
         .backgroundColor(this.colors.primary)
         .borderRadius(MiuixTokens.radius.pill)
         .margin({ top: 18 })
+        .clickEffect(MiuixMotion.CLICK_LIGHT)
         .onClick(() => {
           this.handleApply();
         })
