@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "HaZip entry module",
+  "main": "",
+  "author": "HaZip",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "libhazip_native.so": "file:./src/main/cpp/types/libhazip_native"
+  }
+}

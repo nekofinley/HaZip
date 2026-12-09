@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "HaZip 压缩与文件浏览模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "HaZip 解压缩管理器"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "HaZip"
+    }
+  ]
+}

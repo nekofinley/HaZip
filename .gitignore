@@ -1,0 +1,16 @@
+/oh_modules
+/entry/oh_modules
+/entry/build
+/build
+/.hvigor
+/.idea
+/entry/.cxx
+/tests/native/build
+/.sign
+/material
+*.p12
+*.cer
+*.csr
+*.p7b
+*.hprof
+*.log

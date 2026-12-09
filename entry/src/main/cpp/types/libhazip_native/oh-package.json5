@@ -1,0 +1,6 @@
+{
+  "name": "libhazip_native.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "HaZip native archive C++ engine"
+}

@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.1.0",
+  "name": "hazip",
+  "version": "1.0.0",
+  "description": "HaZip HarmonyOS NEXT MIUix Archive Manager",
+  "main": "",
+  "author": "HaZip",
+  "license": "Apache-2.0",
+  "dependencies": {},
+  "devDependencies": {}
+}
