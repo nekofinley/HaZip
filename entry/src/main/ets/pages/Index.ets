@@ -4,6 +4,7 @@ import { ArchivePreviewRouteParams } from '../model/ArchiveModels';
 import { AudioPlayerSnapshot } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors } from '../design/MiuixTheme';
+import { MiuixLayout } from '../design/MiuixLayout';
 import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixFloatingNavBar, NavTabItem } from '../design/MiuixFloatingNavBar';
 import { AudioPlayerSheet } from '../components/AudioPlayerSheet';
@@ -215,6 +216,7 @@ struct Index {
             })
           }
           .width('100%')
+          .constraintSize({ maxWidth: MiuixLayout.FLOATING_BAR_MAX_WIDTH })
           .transition(MiuixMotion.slideUpFromBottom(28))
         }
 
@@ -228,6 +230,7 @@ struct Index {
         })
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Center)
       .padding({ left: 16, right: 16, bottom: Math.max(this.bottomSafeAreaVp, 12) + 4 })
       .hitTestBehavior(HitTestMode.Transparent)
 

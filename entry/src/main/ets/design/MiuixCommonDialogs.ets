@@ -1,6 +1,7 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { MiuixDivider } from './MiuixCard';
 import { MiuixInfoRow } from './MiuixListItem';
+import { DEFAULT_WINDOW_HEIGHT_VP, MiuixLayout, STORAGE_WINDOW_HEIGHT_VP } from './MiuixLayout';
 import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from './MiuixTheme';
 
@@ -21,6 +22,7 @@ export struct MiuixInputDialog {
   isPassword: boolean = false;
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onConfirm?: (value: string) => void;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
   @State inputValue: string = '';
 
   aboutToAppear(): void {
@@ -44,6 +46,10 @@ export struct MiuixInputDialog {
     }
   }
 
+  private isCompactHeight(): boolean {
+    return MiuixLayout.isCompactHeight(this.windowHeightVp);
+  }
+
   build() {
     Column() {
       Text(this.title)
@@ -64,9 +70,9 @@ export struct MiuixInputDialog {
 
       TextInput({ text: this.inputValue, placeholder: this.placeholder })
         .type(this.isPassword ? InputType.Password : InputType.Normal)
-        .height(48)
+        .height(this.isCompactHeight() ? 44 : 48)
         .width('100%')
-        .margin({ top: 16 })
+        .margin({ top: this.isCompactHeight() ? 12 : 16 })
         .padding({ left: 14, right: 14 })
         .fontSize(MiuixTokens.typography.body)
         .fontColor(this.colors.onSurface)
@@ -85,7 +91,7 @@ export struct MiuixInputDialog {
       Row({ space: 12 }) {
         Button(this.cancelText)
           .layoutWeight(1)
-          .height(46)
+          .height(this.isCompactHeight() ? 44 : 46)
           .fontSize(MiuixTokens.typography.body)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.colors.onSurface)
@@ -98,7 +104,7 @@ export struct MiuixInputDialog {
 
         Button(this.confirmText)
           .layoutWeight(1)
-          .height(46)
+          .height(this.isCompactHeight() ? 44 : 46)
           .fontSize(MiuixTokens.typography.body)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.colors.onPrimary)
@@ -110,12 +116,16 @@ export struct MiuixInputDialog {
           })
       }
       .width('100%')
-      .margin({ top: 20 })
+      .margin({ top: this.isCompactHeight() ? 16 : 20 })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 22, bottom: 20 })
+    .constraintSize({ maxWidth: MiuixLayout.CENTER_DIALOG_MAX_WIDTH })
+    .padding(this.isCompactHeight()
+      ? { left: 20, right: 20, top: 18, bottom: 16 }
+      : { left: 20, right: 20, top: 22, bottom: 20 })
     .backgroundColor(this.colors.surfaceContainerElevated)
     .borderRadius(MiuixTokens.radius.dialog)
+    .border({ width: 0.5, color: this.colors.outline })
   }
 }
 
@@ -192,9 +202,11 @@ export struct MiuixConfirmDialog {
       .margin({ top: 22 })
     }
     .width('100%')
+    .constraintSize({ maxWidth: MiuixLayout.CENTER_DIALOG_MAX_WIDTH })
     .padding({ left: 20, right: 20, top: 22, bottom: 20 })
     .backgroundColor(this.colors.surfaceContainerElevated)
     .borderRadius(MiuixTokens.radius.dialog)
+    .border({ width: 0.5, color: this.colors.outline })
   }
 }
 
@@ -233,9 +245,11 @@ export struct MiuixProgressDialog {
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
+    .constraintSize({ maxWidth: MiuixLayout.CENTER_DIALOG_MAX_WIDTH })
     .padding({ left: 22, right: 22, top: 22, bottom: 22 })
     .backgroundColor(this.colors.surfaceContainerElevated)
     .borderRadius(MiuixTokens.radius.dialog)
+    .border({ width: 0.5, color: this.colors.outline })
     .alignItems(VerticalAlign.Center)
   }
 }
@@ -246,6 +260,7 @@ export struct MiuixInfoDialog {
   title: string = '';
   rows: InfoDetailRow[] = [];
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
 
   private closeDialog(): void {
     if (this.controller !== undefined && this.controller !== null) {
@@ -282,7 +297,7 @@ export struct MiuixInfoDialog {
       }
       .width('100%')
       .align(Alignment.TopStart)
-      .constraintSize({ maxHeight: 320 })
+      .constraintSize({ maxHeight: MiuixLayout.getDialogScrollMaxHeight(this.windowHeightVp, 320) })
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
 
@@ -301,8 +316,10 @@ export struct MiuixInfoDialog {
         })
     }
     .width('100%')
+    .constraintSize({ maxWidth: MiuixLayout.CENTER_DIALOG_MAX_WIDTH })
     .padding({ left: 20, right: 20, top: 22, bottom: 20 })
     .backgroundColor(this.colors.surfaceContainerElevated)
     .borderRadius(MiuixTokens.radius.dialog)
+    .border({ width: 0.5, color: this.colors.outline })
   }
 }

@@ -6,6 +6,7 @@ import { ArchiveEntry } from '../model/ArchiveModels';
 import { FileCategory } from '../model/FileModels';
 import { ImageItem, ImageViewerParams } from '../model/MediaModels';
 import { DARK_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixLayout } from '../design/MiuixLayout';
 import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
 import { InfoDetailRow, MiuixInfoDialog } from '../design/MiuixCommonDialogs';
 import { ArchiveService } from '../services/ArchiveService';
@@ -399,7 +400,7 @@ struct ImageViewerPage {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()

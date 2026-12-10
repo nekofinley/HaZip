@@ -17,6 +17,7 @@ import {
 } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixLayout } from '../design/MiuixLayout';
 import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider, MiuixSectionHeader } from '../design/MiuixCard';
@@ -198,7 +199,7 @@ struct ArchivePreviewPage {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: false,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -528,7 +529,7 @@ struct ArchivePreviewPage {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -945,7 +946,7 @@ struct ArchivePreviewPage {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -978,7 +979,7 @@ struct ArchivePreviewPage {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -1049,7 +1050,7 @@ struct ArchivePreviewPage {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getFormDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()

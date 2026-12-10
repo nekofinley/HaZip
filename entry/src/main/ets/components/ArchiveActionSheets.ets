@@ -2,6 +2,13 @@ import { CompressConfig, ExtractConfig } from '../model/ArchiveModels';
 import { FileCategory, SortField, SortOrder, ViewMode } from '../model/FileModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import {
+  DEFAULT_WINDOW_HEIGHT_VP,
+  DEFAULT_WINDOW_WIDTH_VP,
+  MiuixLayout,
+  STORAGE_WINDOW_HEIGHT_VP,
+  STORAGE_WINDOW_WIDTH_VP
+} from '../design/MiuixLayout';
 import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixDivider } from '../design/MiuixCard';
 import { FileSystemService } from '../services/FileSystemService';
@@ -75,6 +82,7 @@ export struct CompressDialog {
   destDir: string = '';
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onConfirm?: (config: CompressConfig) => void;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
   @State archiveName: string = '';
   @State selectedFormat: 'zip' | 'tar' | 'tar.gz' = 'zip';
   @State level: number = 6;
@@ -123,6 +131,10 @@ export struct CompressDialog {
     if (this.onConfirm !== undefined) {
       this.onConfirm(config);
     }
+  }
+
+  private isCompactHeight(): boolean {
+    return MiuixLayout.isCompactHeight(this.windowHeightVp);
   }
 
   build() {
@@ -344,7 +356,7 @@ export struct CompressDialog {
         .width('100%')
         .padding({ top: 16, bottom: 4 })
       }
-      .constraintSize({ maxHeight: 420 })
+      .constraintSize({ maxHeight: MiuixLayout.getDialogScrollMaxHeight(this.windowHeightVp, 420) })
       .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
@@ -378,12 +390,16 @@ export struct CompressDialog {
           })
       }
       .width('100%')
-      .margin({ top: 18 })
+      .margin({ top: this.isCompactHeight() ? 14 : 18 })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 22, bottom: 20 })
+    .constraintSize({ maxWidth: MiuixLayout.FORM_DIALOG_MAX_WIDTH })
+    .padding(this.isCompactHeight()
+      ? { left: 20, right: 20, top: 18, bottom: 16 }
+      : { left: 20, right: 20, top: 22, bottom: 20 })
     .backgroundColor(this.colors.surfaceContainerElevated)
     .borderRadius(MiuixTokens.radius.dialog)
+    .border({ width: 0.5, color: this.colors.outline })
   }
 }
 
@@ -399,6 +415,7 @@ export struct ExtractDialog {
   selectedCount: number = 0;
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onConfirm?: (config: ExtractConfig) => void;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
   @State destDir: string = '';
   @State createSubfolder: boolean = true;
   @State preservePaths: boolean = true;
@@ -417,6 +434,10 @@ export struct ExtractDialog {
       return this.archiveName;
     }
     return FileSystemService.baseName(this.archivePath);
+  }
+
+  private isCompactHeight(): boolean {
+    return MiuixLayout.isCompactHeight(this.windowHeightVp);
   }
 
   private getSubfolderPreview(): string {
@@ -662,7 +683,7 @@ export struct ExtractDialog {
         .width('100%')
         .padding({ top: 14, bottom: 4 })
       }
-      .constraintSize({ maxHeight: 400 })
+      .constraintSize({ maxHeight: MiuixLayout.getDialogScrollMaxHeight(this.windowHeightVp, 400) })
       .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
@@ -696,12 +717,16 @@ export struct ExtractDialog {
           })
       }
       .width('100%')
-      .margin({ top: 18 })
+      .margin({ top: this.isCompactHeight() ? 14 : 18 })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 22, bottom: 20 })
+    .constraintSize({ maxWidth: MiuixLayout.FORM_DIALOG_MAX_WIDTH })
+    .padding(this.isCompactHeight()
+      ? { left: 20, right: 20, top: 18, bottom: 16 }
+      : { left: 20, right: 20, top: 22, bottom: 20 })
     .backgroundColor(this.colors.surfaceContainerElevated)
     .borderRadius(MiuixTokens.radius.dialog)
+    .border({ width: 0.5, color: this.colors.outline })
   }
 }
 
@@ -715,6 +740,9 @@ export struct FileActionSheet {
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onSelect?: (optionId: string) => void;
   dismissBridge?: SheetDismissBridge;
+  @StorageProp(STORAGE_WINDOW_WIDTH_VP) windowWidthVp: number = DEFAULT_WINDOW_WIDTH_VP;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
+  @StorageProp('topSafeAreaVp') topSafeAreaVp: number = 36;
   @StorageProp('bottomSafeAreaVp') bottomSafeAreaVp: number = 24;
   @State sheetEntered: boolean = false;
   @State sheetHeight: number = 0;
@@ -781,9 +809,79 @@ export struct FileActionSheet {
       return;
     }
     this.enterScheduled = true;
-    runAnimated(this.getUIContext(), MiuixMotion.sheetOpen(), () => {
+    const anim = this.isWideModal() ? MiuixMotion.dialogOpen() : MiuixMotion.sheetOpen();
+    runAnimated(this.getUIContext(), anim, () => {
       this.sheetEntered = true;
     });
+  }
+
+  private isWideModal(): boolean {
+    return MiuixLayout.isWideWidth(this.windowWidthVp);
+  }
+
+  private getCardWidth(): Length {
+    return this.isWideModal()
+      ? MiuixLayout.getModalWidth(this.windowWidthVp, MiuixLayout.ACTION_SHEET_MODAL_MAX_WIDTH)
+      : '100%';
+  }
+
+  private getCardMaxHeight(): Length {
+    return this.isWideModal()
+      ? MiuixLayout.getModalMaxHeight(this.windowHeightVp, this.topSafeAreaVp, this.bottomSafeAreaVp, 540)
+      : '85%';
+  }
+
+  private getScrollMaxHeight(): number {
+    if (this.isWideModal()) {
+      const modalMaxH = MiuixLayout.getModalMaxHeight(
+        this.windowHeightVp,
+        this.topSafeAreaVp,
+        this.bottomSafeAreaVp,
+        540
+      );
+      return Math.max(160, modalMaxH - 168);
+    }
+    return 360;
+  }
+
+  private getCardBorderRadius(): BorderRadiuses {
+    if (this.isWideModal()) {
+      return { topLeft: 28, topRight: 28, bottomLeft: 28, bottomRight: 28 };
+    }
+    return { topLeft: 28, topRight: 28, bottomLeft: 0, bottomRight: 0 };
+  }
+
+  private getCardTranslateY(): number {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? 0 : 18;
+    }
+    return this.getSheetTranslateY();
+  }
+
+  private getCardScale(): ScaleOptions {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? { x: 1, y: 1 } : { x: 0.94, y: 0.94 };
+    }
+    return { x: 1, y: 1 };
+  }
+
+  private getCardOpacity(): number {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? 1 : 0;
+    }
+    return 1;
+  }
+
+  private getCardShadow(): ShadowOptions {
+    if (this.isWideModal()) {
+      return {
+        radius: 28,
+        color: this.colors.isDark ? '#88000000' : '#26000000',
+        offsetX: 0,
+        offsetY: 12
+      };
+    }
+    return { radius: 0, color: '#00000000', offsetX: 0, offsetY: 0 };
   }
 
   private getClosedOffsetY(): number {
@@ -823,7 +921,8 @@ export struct FileActionSheet {
       clearTimeout(this.enterTimerId);
       this.enterTimerId = -1;
     }
-    runAnimated(this.getUIContext(), MiuixMotion.sheetClose(), () => {
+    const anim = this.isWideModal() ? MiuixMotion.dialogClose() : MiuixMotion.sheetClose();
+    runAnimated(this.getUIContext(), anim, () => {
       this.sheetEntered = false;
       this.dragOffsetY = 0;
     });
@@ -856,7 +955,7 @@ export struct FileActionSheet {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
+    Stack({ alignContent: this.isWideModal() ? Alignment.Center : Alignment.Bottom }) {
       Column()
         .width('100%')
         .height('100%')
@@ -869,16 +968,18 @@ export struct FileActionSheet {
 
       Column() {
         Column() {
-          Column() {
-            Row()
-              .width(36)
-              .height(4)
-              .borderRadius(2)
-              .backgroundColor(this.colors.outline)
+          if (!this.isWideModal()) {
+            Column() {
+              Row()
+                .width(36)
+                .height(4)
+                .borderRadius(2)
+                .backgroundColor(this.colors.outline)
+            }
+            .width('100%')
+            .padding({ top: 10, bottom: 8 })
+            .alignItems(HorizontalAlign.Center)
           }
-          .width('100%')
-          .padding({ top: 10, bottom: 8 })
-          .alignItems(HorizontalAlign.Center)
 
           Row({ space: 12 }) {
             this.buildHeaderBadge(getCategoryVisual(this.category, this.colors))
@@ -903,23 +1004,38 @@ export struct FileActionSheet {
             }
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
+
+            if (this.isWideModal()) {
+              Button({ type: ButtonType.Circle }) {
+                SymbolGlyph($r('sys.symbol.xmark'))
+                  .fontSize(15)
+                  .fontColor([this.colors.onSurfaceVariant])
+              }
+              .width(32)
+              .height(32)
+              .backgroundColor(this.colors.surfaceContainerHigh)
+              .clickEffect(MiuixMotion.CLICK_LIGHT)
+              .onClick(() => {
+                this.dismissSheet();
+              })
+            }
           }
           .width('100%')
-          .padding({ left: 20, right: 20, top: 4, bottom: 14 })
+          .padding({ left: 20, right: 20, top: this.isWideModal() ? 18 : 4, bottom: 14 })
           .alignItems(VerticalAlign.Center)
         }
         .width('100%')
         .gesture(
           PanGesture({ direction: PanDirection.Vertical, distance: 6 })
             .onActionUpdate((event: GestureEvent) => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               const dy = event.offsetY;
               this.dragOffsetY = dy > 0 ? dy : Math.max(-12, dy * 0.12);
             })
             .onActionEnd((event: GestureEvent) => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               if (this.dragOffsetY > 84 || event.velocityY > 650) {
@@ -931,7 +1047,7 @@ export struct FileActionSheet {
               }
             })
             .onActionCancel(() => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
@@ -987,7 +1103,7 @@ export struct FileActionSheet {
           }
           .width('100%')
         }
-        .constraintSize({ maxHeight: 360 })
+        .constraintSize({ maxHeight: this.getScrollMaxHeight() })
         .flexShrink(1)
         .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
@@ -1008,13 +1124,17 @@ export struct FileActionSheet {
             this.dismissSheet();
           })
       }
-      .width('100%')
-      .constraintSize({ maxHeight: '85%' })
-      .borderRadius({ topLeft: 28, topRight: 28 })
+      .width(this.getCardWidth())
+      .constraintSize({ maxHeight: this.getCardMaxHeight() })
+      .borderRadius(this.getCardBorderRadius())
+      .border({ width: this.isWideModal() ? 0.5 : 0, color: this.colors.outline })
+      .shadow(this.getCardShadow())
       .backgroundColor(this.colors.surfaceContainerElevated)
-      .padding({ bottom: Math.max(this.bottomSafeAreaVp, 20) })
+      .padding({ bottom: this.isWideModal() ? 18 : Math.max(this.bottomSafeAreaVp, 20) })
       .clip(true)
-      .translate({ y: this.getSheetTranslateY() })
+      .translate({ y: this.getCardTranslateY() })
+      .scale(this.getCardScale())
+      .opacity(this.getCardOpacity())
       .onAreaChange((_oldVal: Area, newVal: Area) => {
         this.handleSheetAreaChange(Number(newVal.height));
       })
@@ -1037,6 +1157,9 @@ export struct SortFilterSheet {
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onApply?: (field: SortField, order: SortOrder, viewMode: ViewMode) => void;
   dismissBridge?: SheetDismissBridge;
+  @StorageProp(STORAGE_WINDOW_WIDTH_VP) windowWidthVp: number = DEFAULT_WINDOW_WIDTH_VP;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
+  @StorageProp('topSafeAreaVp') topSafeAreaVp: number = 36;
   @StorageProp('bottomSafeAreaVp') bottomSafeAreaVp: number = 24;
   @State selectedField: SortField = SortField.NAME;
   @State selectedOrder: SortOrder = SortOrder.ASC;
@@ -1111,9 +1234,66 @@ export struct SortFilterSheet {
       return;
     }
     this.enterScheduled = true;
-    runAnimated(this.getUIContext(), MiuixMotion.sheetOpen(), () => {
+    const anim = this.isWideModal() ? MiuixMotion.dialogOpen() : MiuixMotion.sheetOpen();
+    runAnimated(this.getUIContext(), anim, () => {
       this.sheetEntered = true;
     });
+  }
+
+  private isWideModal(): boolean {
+    return MiuixLayout.isWideWidth(this.windowWidthVp);
+  }
+
+  private getCardWidth(): Length {
+    return this.isWideModal()
+      ? MiuixLayout.getModalWidth(this.windowWidthVp, MiuixLayout.SORT_SHEET_MODAL_MAX_WIDTH)
+      : '100%';
+  }
+
+  private getCardMaxHeight(): Length {
+    return this.isWideModal()
+      ? MiuixLayout.getModalMaxHeight(this.windowHeightVp, this.topSafeAreaVp, this.bottomSafeAreaVp, 560)
+      : '85%';
+  }
+
+  private getCardBorderRadius(): BorderRadiuses {
+    if (this.isWideModal()) {
+      return { topLeft: 28, topRight: 28, bottomLeft: 28, bottomRight: 28 };
+    }
+    return { topLeft: 28, topRight: 28, bottomLeft: 0, bottomRight: 0 };
+  }
+
+  private getCardTranslateY(): number {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? 0 : 18;
+    }
+    return this.getSheetTranslateY();
+  }
+
+  private getCardScale(): ScaleOptions {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? { x: 1, y: 1 } : { x: 0.94, y: 0.94 };
+    }
+    return { x: 1, y: 1 };
+  }
+
+  private getCardOpacity(): number {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? 1 : 0;
+    }
+    return 1;
+  }
+
+  private getCardShadow(): ShadowOptions {
+    if (this.isWideModal()) {
+      return {
+        radius: 28,
+        color: this.colors.isDark ? '#88000000' : '#26000000',
+        offsetX: 0,
+        offsetY: 12
+      };
+    }
+    return { radius: 0, color: '#00000000', offsetX: 0, offsetY: 0 };
   }
 
   private getClosedOffsetY(): number {
@@ -1153,7 +1333,8 @@ export struct SortFilterSheet {
       clearTimeout(this.enterTimerId);
       this.enterTimerId = -1;
     }
-    runAnimated(this.getUIContext(), MiuixMotion.sheetClose(), () => {
+    const anim = this.isWideModal() ? MiuixMotion.dialogClose() : MiuixMotion.sheetClose();
+    runAnimated(this.getUIContext(), anim, () => {
       this.sheetEntered = false;
       this.dragOffsetY = 0;
     });
@@ -1183,8 +1364,237 @@ export struct SortFilterSheet {
     });
   }
 
+  @Builder
+  buildViewModeSection(): void {
+    Column({ space: 8 }) {
+      Text('布局视图')
+        .fontSize(MiuixTokens.typography.subhead)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.colors.onSurfaceVariant)
+        .width('100%')
+
+      Stack({ alignContent: Alignment.Start }) {
+        Row()
+          .width(this.viewSegInnerWidth > 0 ? this.viewSegInnerWidth / 2 : '50%')
+          .height(36)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(this.colors.primary)
+          .translate({ x: this.selectedViewMode === ViewMode.GRID ? (this.viewSegInnerWidth / 2) : 0 })
+
+        Row() {
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.list_bullet'))
+              .fontSize(16)
+              .fontColor([this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface])
+
+            Text('列表')
+              .fontSize(MiuixTokens.typography.body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface)
+          }
+          .layoutWeight(1)
+          .height(36)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(Color.Transparent)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            if (this.selectedViewMode !== ViewMode.LIST) {
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedViewMode = ViewMode.LIST;
+              });
+            }
+          })
+
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.square_grid_2x2'))
+              .fontSize(16)
+              .fontColor([this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface])
+
+            Text('网格')
+              .fontSize(MiuixTokens.typography.body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface)
+          }
+          .layoutWeight(1)
+          .height(36)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(Color.Transparent)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            if (this.selectedViewMode !== ViewMode.GRID) {
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedViewMode = ViewMode.GRID;
+              });
+            }
+          })
+        }
+        .width('100%')
+        .height(36)
+        .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .padding(4)
+      .borderRadius(MiuixTokens.radius.pill)
+      .backgroundColor(this.colors.surfaceContainerHigh)
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        const innerVal = Math.max(0, Number(newVal.width) - 8);
+        if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.viewSegInnerWidth) > 0.5) {
+          this.viewSegInnerWidth = innerVal;
+        }
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  buildSortFieldSection(): void {
+    Column({ space: 8 }) {
+      Text('排序依据')
+        .fontSize(MiuixTokens.typography.subhead)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.colors.onSurfaceVariant)
+        .width('100%')
+
+      Column() {
+        ForEach(SORT_FIELD_CHOICES, (choice: SortFieldChoice, index: number) => {
+          Column() {
+            Row() {
+              Text(choice.label)
+                .fontSize(MiuixTokens.typography.body)
+                .fontWeight(this.selectedField === choice.value ? FontWeight.Medium : FontWeight.Regular)
+                .fontColor(this.selectedField === choice.value ? this.colors.primary : this.colors.onSurface)
+                .layoutWeight(1)
+
+              SymbolGlyph(this.selectedField === choice.value
+                ? $r('sys.symbol.checkmark_circle_fill')
+                : $r('sys.symbol.checkmark_circle'))
+                .fontSize(20)
+                .fontColor([this.selectedField === choice.value
+                  ? this.colors.primary
+                  : this.colors.onSurfaceSecondary])
+                .scale({
+                  x: this.selectedField === choice.value ? 1.0 : 0.88,
+                  y: this.selectedField === choice.value ? 1.0 : 0.88
+                })
+                .animation(MiuixMotion.springSnappy())
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+            .alignItems(VerticalAlign.Center)
+            .clickEffect(MiuixMotion.CLICK_ROW)
+            .onClick(() => {
+              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                this.selectedField = choice.value;
+              });
+            })
+
+            if (index < SORT_FIELD_CHOICES.length - 1) {
+              MiuixDivider({ colors: this.colors, insetLeft: 14 })
+            }
+          }
+          .width('100%')
+        }, (choice: SortFieldChoice) => choice.value)
+      }
+      .width('100%')
+      .borderRadius(MiuixTokens.radius.card)
+      .backgroundColor(this.colors.surfaceContainerHigh)
+      .clip(true)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  buildSortOrderSection(): void {
+    Column({ space: 8 }) {
+      Text('排序顺序')
+        .fontSize(MiuixTokens.typography.subhead)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.colors.onSurfaceVariant)
+        .width('100%')
+
+      Stack({ alignContent: Alignment.Start }) {
+        Row()
+          .width(this.orderSegInnerWidth > 0 ? this.orderSegInnerWidth / 2 : '50%')
+          .height(36)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(this.colors.primary)
+          .translate({ x: this.selectedOrder === SortOrder.DESC ? (this.orderSegInnerWidth / 2) : 0 })
+
+        Row() {
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.chevron_up'))
+              .fontSize(15)
+              .fontColor([this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface])
+
+            Text('升序')
+              .fontSize(MiuixTokens.typography.body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface)
+          }
+          .layoutWeight(1)
+          .height(36)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(Color.Transparent)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            if (this.selectedOrder !== SortOrder.ASC) {
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedOrder = SortOrder.ASC;
+              });
+            }
+          })
+
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.chevron_down'))
+              .fontSize(15)
+              .fontColor([this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface])
+
+            Text('降序')
+              .fontSize(MiuixTokens.typography.body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface)
+          }
+          .layoutWeight(1)
+          .height(36)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .borderRadius(MiuixTokens.radius.pill)
+          .backgroundColor(Color.Transparent)
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            if (this.selectedOrder !== SortOrder.DESC) {
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.selectedOrder = SortOrder.DESC;
+              });
+            }
+          })
+        }
+        .width('100%')
+        .height(36)
+        .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .padding(4)
+      .borderRadius(MiuixTokens.radius.pill)
+      .backgroundColor(this.colors.surfaceContainerHigh)
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        const innerVal = Math.max(0, Number(newVal.width) - 8);
+        if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.orderSegInnerWidth) > 0.5) {
+          this.orderSegInnerWidth = innerVal;
+        }
+      })
+    }
+    .width('100%')
+  }
+
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
+    Stack({ alignContent: this.isWideModal() ? Alignment.Center : Alignment.Bottom }) {
       Column()
         .width('100%')
         .height('100%')
@@ -1197,16 +1607,18 @@ export struct SortFilterSheet {
 
       Column() {
         Column() {
-          Column() {
-            Row()
-              .width(36)
-              .height(4)
-              .borderRadius(2)
-              .backgroundColor(this.colors.outline)
+          if (!this.isWideModal()) {
+            Column() {
+              Row()
+                .width(36)
+                .height(4)
+                .borderRadius(2)
+                .backgroundColor(this.colors.outline)
+            }
+            .width('100%')
+            .padding({ top: 10, bottom: 8 })
+            .alignItems(HorizontalAlign.Center)
           }
-          .width('100%')
-          .padding({ top: 10, bottom: 8 })
-          .alignItems(HorizontalAlign.Center)
 
           Row() {
             Text('排序与视图')
@@ -1229,21 +1641,21 @@ export struct SortFilterSheet {
             })
           }
           .width('100%')
-          .padding({ left: 20, right: 20, top: 4, bottom: 14 })
+          .padding({ left: 20, right: 20, top: this.isWideModal() ? 18 : 4, bottom: 14 })
           .alignItems(VerticalAlign.Center)
         }
         .width('100%')
         .gesture(
           PanGesture({ direction: PanDirection.Vertical, distance: 6 })
             .onActionUpdate((event: GestureEvent) => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               const dy = event.offsetY;
               this.dragOffsetY = dy > 0 ? dy : Math.max(-12, dy * 0.12);
             })
             .onActionEnd((event: GestureEvent) => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               if (this.dragOffsetY > 84 || event.velocityY > 650) {
@@ -1255,7 +1667,7 @@ export struct SortFilterSheet {
               }
             })
             .onActionCancel(() => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
@@ -1265,229 +1677,33 @@ export struct SortFilterSheet {
         )
 
         Scroll() {
-          Column({ space: 14 }) {
-            Column({ space: 8 }) {
-              Text('布局视图')
-                .fontSize(MiuixTokens.typography.subhead)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors.onSurfaceVariant)
-                .width('100%')
-
-              Stack({ alignContent: Alignment.Start }) {
-                Row()
-                  .width(this.viewSegInnerWidth > 0 ? this.viewSegInnerWidth / 2 : '50%')
-                  .height(36)
-                  .borderRadius(MiuixTokens.radius.pill)
-                  .backgroundColor(this.colors.primary)
-                  .translate({ x: this.selectedViewMode === ViewMode.GRID ? (this.viewSegInnerWidth / 2) : 0 })
-
-                Row() {
-                  Row({ space: 6 }) {
-                    SymbolGlyph($r('sys.symbol.list_bullet'))
-                      .fontSize(16)
-                      .fontColor([this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface])
-
-                    Text('列表')
-                      .fontSize(MiuixTokens.typography.body)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface)
-                  }
-                  .layoutWeight(1)
-                  .height(36)
-                  .justifyContent(FlexAlign.Center)
-                  .alignItems(VerticalAlign.Center)
-                  .borderRadius(MiuixTokens.radius.pill)
-                  .backgroundColor(Color.Transparent)
-                  .clickEffect(MiuixMotion.CLICK_LIGHT)
-                  .onClick(() => {
-                    if (this.selectedViewMode !== ViewMode.LIST) {
-                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                        this.selectedViewMode = ViewMode.LIST;
-                      });
-                    }
-                  })
-
-                  Row({ space: 6 }) {
-                    SymbolGlyph($r('sys.symbol.square_grid_2x2'))
-                      .fontSize(16)
-                      .fontColor([this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface])
-
-                    Text('网格')
-                      .fontSize(MiuixTokens.typography.body)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface)
-                  }
-                  .layoutWeight(1)
-                  .height(36)
-                  .justifyContent(FlexAlign.Center)
-                  .alignItems(VerticalAlign.Center)
-                  .borderRadius(MiuixTokens.radius.pill)
-                  .backgroundColor(Color.Transparent)
-                  .clickEffect(MiuixMotion.CLICK_LIGHT)
-                  .onClick(() => {
-                    if (this.selectedViewMode !== ViewMode.GRID) {
-                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                        this.selectedViewMode = ViewMode.GRID;
-                      });
-                    }
-                  })
-                }
-                .width('100%')
-                .height(36)
-                .alignItems(VerticalAlign.Center)
+          if (this.isWideModal()) {
+            Row({ space: 18 }) {
+              Column({ space: 16 }) {
+                this.buildViewModeSection()
+                this.buildSortOrderSection()
               }
-              .width('100%')
-              .padding(4)
-              .borderRadius(MiuixTokens.radius.pill)
-              .backgroundColor(this.colors.surfaceContainerHigh)
-              .onAreaChange((_oldVal: Area, newVal: Area) => {
-                const innerVal = Math.max(0, Number(newVal.width) - 8);
-                if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.viewSegInnerWidth) > 0.5) {
-                  this.viewSegInnerWidth = innerVal;
-                }
-              })
-            }
-            .width('100%')
-
-            Column({ space: 8 }) {
-              Text('排序依据')
-                .fontSize(MiuixTokens.typography.subhead)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors.onSurfaceVariant)
-                .width('100%')
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
 
               Column() {
-                ForEach(SORT_FIELD_CHOICES, (choice: SortFieldChoice, index: number) => {
-                  Column() {
-                    Row() {
-                      Text(choice.label)
-                        .fontSize(MiuixTokens.typography.body)
-                        .fontWeight(this.selectedField === choice.value ? FontWeight.Medium : FontWeight.Regular)
-                        .fontColor(this.selectedField === choice.value ? this.colors.primary : this.colors.onSurface)
-                        .layoutWeight(1)
-
-                      SymbolGlyph(this.selectedField === choice.value
-                        ? $r('sys.symbol.checkmark_circle_fill')
-                        : $r('sys.symbol.checkmark_circle'))
-                        .fontSize(20)
-                        .fontColor([this.selectedField === choice.value
-                          ? this.colors.primary
-                          : this.colors.onSurfaceSecondary])
-                        .scale({
-                          x: this.selectedField === choice.value ? 1.0 : 0.88,
-                          y: this.selectedField === choice.value ? 1.0 : 0.88
-                        })
-                        .animation(MiuixMotion.springSnappy())
-                    }
-                    .width('100%')
-                    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-                    .alignItems(VerticalAlign.Center)
-                    .clickEffect(MiuixMotion.CLICK_ROW)
-                    .onClick(() => {
-                      runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
-                        this.selectedField = choice.value;
-                      });
-                    })
-
-                    if (index < SORT_FIELD_CHOICES.length - 1) {
-                      MiuixDivider({ colors: this.colors, insetLeft: 14 })
-                    }
-                  }
-                  .width('100%')
-                }, (choice: SortFieldChoice) => choice.value)
+                this.buildSortFieldSection()
               }
-              .width('100%')
-              .borderRadius(MiuixTokens.radius.card)
-              .backgroundColor(this.colors.surfaceContainerHigh)
-              .clip(true)
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
             }
             .width('100%')
-
-            Column({ space: 8 }) {
-              Text('排序顺序')
-                .fontSize(MiuixTokens.typography.subhead)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors.onSurfaceVariant)
-                .width('100%')
-
-              Stack({ alignContent: Alignment.Start }) {
-                Row()
-                  .width(this.orderSegInnerWidth > 0 ? this.orderSegInnerWidth / 2 : '50%')
-                  .height(36)
-                  .borderRadius(MiuixTokens.radius.pill)
-                  .backgroundColor(this.colors.primary)
-                  .translate({ x: this.selectedOrder === SortOrder.DESC ? (this.orderSegInnerWidth / 2) : 0 })
-
-                Row() {
-                  Row({ space: 6 }) {
-                    SymbolGlyph($r('sys.symbol.chevron_up'))
-                      .fontSize(15)
-                      .fontColor([this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface])
-
-                    Text('升序')
-                      .fontSize(MiuixTokens.typography.body)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface)
-                  }
-                  .layoutWeight(1)
-                  .height(36)
-                  .justifyContent(FlexAlign.Center)
-                  .alignItems(VerticalAlign.Center)
-                  .borderRadius(MiuixTokens.radius.pill)
-                  .backgroundColor(Color.Transparent)
-                  .clickEffect(MiuixMotion.CLICK_LIGHT)
-                  .onClick(() => {
-                    if (this.selectedOrder !== SortOrder.ASC) {
-                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                        this.selectedOrder = SortOrder.ASC;
-                      });
-                    }
-                  })
-
-                  Row({ space: 6 }) {
-                    SymbolGlyph($r('sys.symbol.chevron_down'))
-                      .fontSize(15)
-                      .fontColor([this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface])
-
-                    Text('降序')
-                      .fontSize(MiuixTokens.typography.body)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface)
-                  }
-                  .layoutWeight(1)
-                  .height(36)
-                  .justifyContent(FlexAlign.Center)
-                  .alignItems(VerticalAlign.Center)
-                  .borderRadius(MiuixTokens.radius.pill)
-                  .backgroundColor(Color.Transparent)
-                  .clickEffect(MiuixMotion.CLICK_LIGHT)
-                  .onClick(() => {
-                    if (this.selectedOrder !== SortOrder.DESC) {
-                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                        this.selectedOrder = SortOrder.DESC;
-                      });
-                    }
-                  })
-                }
-                .width('100%')
-                .height(36)
-                .alignItems(VerticalAlign.Center)
-              }
-              .width('100%')
-              .padding(4)
-              .borderRadius(MiuixTokens.radius.pill)
-              .backgroundColor(this.colors.surfaceContainerHigh)
-              .onAreaChange((_oldVal: Area, newVal: Area) => {
-                const innerVal = Math.max(0, Number(newVal.width) - 8);
-                if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.orderSegInnerWidth) > 0.5) {
-                  this.orderSegInnerWidth = innerVal;
-                }
-              })
+            .padding({ left: 20, right: 20 })
+            .alignItems(VerticalAlign.Top)
+          } else {
+            Column({ space: 14 }) {
+              this.buildViewModeSection()
+              this.buildSortFieldSection()
+              this.buildSortOrderSection()
             }
             .width('100%')
+            .padding({ left: 20, right: 20 })
           }
-          .width('100%')
-          .padding({ left: 20, right: 20 })
         }
         .width('100%')
         .flexShrink(1)
@@ -1496,26 +1712,30 @@ export struct SortFilterSheet {
         .edgeEffect(EdgeEffect.Spring)
 
         Button('应用')
-          .width('90%')
-          .height(46)
+          .width(this.isWideModal() ? 240 : '90%')
+          .height(this.isWideModal() ? 44 : 46)
           .fontSize(MiuixTokens.typography.body)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.colors.onPrimary)
           .backgroundColor(this.colors.primary)
           .borderRadius(MiuixTokens.radius.pill)
-          .margin({ top: 18 })
+          .margin({ top: this.isWideModal() ? 16 : 18 })
           .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
             this.handleApply();
           })
       }
-      .width('100%')
-      .constraintSize({ maxHeight: '85%' })
-      .borderRadius({ topLeft: 28, topRight: 28 })
+      .width(this.getCardWidth())
+      .constraintSize({ maxHeight: this.getCardMaxHeight() })
+      .borderRadius(this.getCardBorderRadius())
+      .border({ width: this.isWideModal() ? 0.5 : 0, color: this.colors.outline })
+      .shadow(this.getCardShadow())
       .backgroundColor(this.colors.surfaceContainerElevated)
-      .padding({ bottom: Math.max(this.bottomSafeAreaVp, 20) })
+      .padding({ bottom: this.isWideModal() ? 20 : Math.max(this.bottomSafeAreaVp, 20) })
       .clip(true)
-      .translate({ y: this.getSheetTranslateY() })
+      .translate({ y: this.getCardTranslateY() })
+      .scale(this.getCardScale())
+      .opacity(this.getCardOpacity())
       .onAreaChange((_oldVal: Area, newVal: Area) => {
         this.handleSheetAreaChange(Number(newVal.height));
       })

@@ -19,6 +19,7 @@ import {
 import { AudioTrack, ImageItem, ImageViewerParams } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import { MiuixLayout } from '../design/MiuixLayout';
 import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider } from '../design/MiuixCard';
@@ -228,7 +229,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: false,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -790,7 +791,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -969,7 +970,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getFormDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -1030,7 +1031,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getFormDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -1091,7 +1092,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -1169,7 +1170,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -1221,7 +1222,7 @@ export struct BrowserView {
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
-      width: '90%',
+      width: MiuixLayout.getCenterDialogWidth(),
       autoCancel: true,
       openAnimation: MiuixMotion.dialogOpen(),
       closeAnimation: MiuixMotion.dialogClose()
@@ -1683,6 +1684,7 @@ export struct BrowserView {
         })
       }
       .width('100%')
+      .constraintSize({ maxWidth: MiuixLayout.SELECTION_BAR_MAX_WIDTH })
       .height(60)
       .padding({ left: 8, right: 8 })
       .borderRadius(24)
@@ -1872,6 +1874,7 @@ export struct BrowserView {
           this.buildSelectionActionBar()
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Center)
         .padding({ left: 14, right: 14, bottom: this.bottomInsetVp + 4 })
         .hitTestBehavior(HitTestMode.Transparent)
         .transition(MiuixMotion.slideUpFromBottom(44))

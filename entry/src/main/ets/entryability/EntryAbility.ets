@@ -2,6 +2,15 @@ import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want 
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import {
+  DEFAULT_WINDOW_HEIGHT_VP,
+  DEFAULT_WINDOW_WIDTH_VP,
+  MiuixLayout,
+  STORAGE_WINDOW_BREAKPOINT,
+  STORAGE_WINDOW_HEIGHT_VP,
+  STORAGE_WINDOW_WIDTH_VP,
+  WindowBreakpoint
+} from '../design/MiuixLayout';
 import { ThemePreference } from '../model/ThemeModels';
 import { ArchiveService } from '../services/ArchiveService';
 import { DemoAssetsSeeder } from '../services/DemoAssetsSeeder';
@@ -34,6 +43,9 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('pendingOpenArchivePath', '');
     AppStorage.setOrCreate('topSafeAreaVp', 36);
     AppStorage.setOrCreate('bottomSafeAreaVp', 24);
+    AppStorage.setOrCreate(STORAGE_WINDOW_WIDTH_VP, DEFAULT_WINDOW_WIDTH_VP);
+    AppStorage.setOrCreate(STORAGE_WINDOW_HEIGHT_VP, DEFAULT_WINDOW_HEIGHT_VP);
+    AppStorage.setOrCreate(STORAGE_WINDOW_BREAKPOINT, WindowBreakpoint.SM);
 
     this.syncSystemColorMode(this.context.config.colorMode);
 
@@ -72,10 +84,14 @@ export default class EntryAbility extends UIAbility {
         hilog.error(DOMAIN, TAG, 'setWindowLayoutFullScreen failed: %{public}s', err.message);
       });
       this.updateAvoidAreas(win);
+      this.updateWindowMetrics(win);
       win.on('avoidAreaChange', () => {
         if (this.mainWindow !== null) {
           this.updateAvoidAreas(this.mainWindow);
         }
+      });
+      win.on('windowSizeChange', (size: window.Size) => {
+        this.applyWindowSizePx(size.width, size.height);
       });
       this.applySystemBarStyle();
     } catch (e) {
@@ -90,6 +106,10 @@ export default class EntryAbility extends UIAbility {
       }
       hilog.info(DOMAIN, TAG, 'Succeeded in loading Index.');
       this.applySystemBarStyle();
+      if (this.mainWindow !== null) {
+        this.updateWindowMetrics(this.mainWindow);
+        this.updateAvoidAreas(this.mainWindow);
+      }
     });
   }
 
@@ -97,6 +117,11 @@ export default class EntryAbility extends UIAbility {
     if (this.mainWindow !== null) {
       try {
         this.mainWindow.off('avoidAreaChange');
+      } catch (e) {
+        // ignore
+      }
+      try {
+        this.mainWindow.off('windowSizeChange');
       } catch (e) {
         // ignore
       }
@@ -126,6 +151,38 @@ export default class EntryAbility extends UIAbility {
     }).catch((err: BusinessError) => {
       hilog.error(DOMAIN, TAG, 'importIncomingUri failed: %{public}s', err.message);
     });
+  }
+
+  private convertPxToVp(pxValue: number): number {
+    if (this.mainWindow !== null) {
+      try {
+        return this.mainWindow.getUIContext().px2vp(pxValue);
+      } catch (e) {
+        // Fall back to global px2vp before UIContext is ready
+      }
+    }
+    return px2vp(pxValue);
+  }
+
+  private applyWindowSizePx(widthPx: number, heightPx: number): void {
+    if (widthPx <= 0 || heightPx <= 0) {
+      return;
+    }
+    const widthVp = Math.max(1, Math.round(this.convertPxToVp(widthPx)));
+    const heightVp = Math.max(1, Math.round(this.convertPxToVp(heightPx)));
+    AppStorage.setOrCreate(STORAGE_WINDOW_WIDTH_VP, widthVp);
+    AppStorage.setOrCreate(STORAGE_WINDOW_HEIGHT_VP, heightVp);
+    AppStorage.setOrCreate(STORAGE_WINDOW_BREAKPOINT, MiuixLayout.resolveBreakpoint(widthVp));
+  }
+
+  private updateWindowMetrics(win: window.Window): void {
+    try {
+      const rect = win.getWindowProperties().windowRect;
+      this.applyWindowSizePx(rect.width, rect.height);
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'updateWindowMetrics failed: %{public}s', err.message);
+    }
   }
 
   private updateAvoidAreas(win: window.Window): void {

@@ -1,4 +1,5 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
+import { MiuixLayout } from './MiuixLayout';
 import { MiuixMotion } from './MiuixMotion';
 import { LIGHT_COLOR_SCHEME } from './MiuixTheme';
 
@@ -60,6 +61,7 @@ export struct MiuixFloatingNavBar {
       })
     }
     .width('100%')
+    .constraintSize({ maxWidth: MiuixLayout.FLOATING_BAR_MAX_WIDTH })
     .height(60)
     .padding({ left: 6, right: 6, top: 5, bottom: 5 })
     .borderRadius(30)

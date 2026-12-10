@@ -1,5 +1,12 @@
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
+import {
+  DEFAULT_WINDOW_HEIGHT_VP,
+  DEFAULT_WINDOW_WIDTH_VP,
+  MiuixLayout,
+  STORAGE_WINDOW_HEIGHT_VP,
+  STORAGE_WINDOW_WIDTH_VP
+} from '../design/MiuixLayout';
 import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { FileSystemService } from '../services/FileSystemService';
 
@@ -12,6 +19,9 @@ export struct TextPreviewDialog {
   truncated: boolean = false;
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   dismissBridge?: SheetDismissBridge;
+  @StorageProp(STORAGE_WINDOW_WIDTH_VP) windowWidthVp: number = DEFAULT_WINDOW_WIDTH_VP;
+  @StorageProp(STORAGE_WINDOW_HEIGHT_VP) windowHeightVp: number = DEFAULT_WINDOW_HEIGHT_VP;
+  @StorageProp('topSafeAreaVp') topSafeAreaVp: number = 36;
   @StorageProp('bottomSafeAreaVp') bottomSafeAreaVp: number = 24;
   @State fontSizeVp: number = 14;
   @State sheetEntered: boolean = false;
@@ -79,9 +89,66 @@ export struct TextPreviewDialog {
       return;
     }
     this.enterScheduled = true;
-    runAnimated(this.getUIContext(), MiuixMotion.sheetOpen(), () => {
+    const anim = this.isWideModal() ? MiuixMotion.dialogOpen() : MiuixMotion.sheetOpen();
+    runAnimated(this.getUIContext(), anim, () => {
       this.sheetEntered = true;
     });
+  }
+
+  private isWideModal(): boolean {
+    return MiuixLayout.isWideWidth(this.windowWidthVp);
+  }
+
+  private getCardWidth(): Length {
+    return this.isWideModal()
+      ? MiuixLayout.getModalWidth(this.windowWidthVp, MiuixLayout.TEXT_SHEET_MODAL_MAX_WIDTH)
+      : '100%';
+  }
+
+  private getCardHeight(): Length {
+    return this.isWideModal()
+      ? MiuixLayout.getModalMaxHeight(this.windowHeightVp, this.topSafeAreaVp, this.bottomSafeAreaVp, 620)
+      : '82%';
+  }
+
+  private getCardBorderRadius(): BorderRadiuses {
+    if (this.isWideModal()) {
+      return { topLeft: 28, topRight: 28, bottomLeft: 28, bottomRight: 28 };
+    }
+    return { topLeft: 28, topRight: 28, bottomLeft: 0, bottomRight: 0 };
+  }
+
+  private getCardTranslateY(): number {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? 0 : 18;
+    }
+    return this.getSheetTranslateY();
+  }
+
+  private getCardScale(): ScaleOptions {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? { x: 1, y: 1 } : { x: 0.94, y: 0.94 };
+    }
+    return { x: 1, y: 1 };
+  }
+
+  private getCardOpacity(): number {
+    if (this.isWideModal()) {
+      return this.sheetEntered ? 1 : 0;
+    }
+    return 1;
+  }
+
+  private getCardShadow(): ShadowOptions {
+    if (this.isWideModal()) {
+      return {
+        radius: 28,
+        color: this.colors.isDark ? '#88000000' : '#26000000',
+        offsetX: 0,
+        offsetY: 12
+      };
+    }
+    return { radius: 0, color: '#00000000', offsetX: 0, offsetY: 0 };
   }
 
   private getClosedOffsetY(): number {
@@ -145,7 +212,8 @@ export struct TextPreviewDialog {
       clearTimeout(this.enterTimerId);
       this.enterTimerId = -1;
     }
-    runAnimated(this.getUIContext(), MiuixMotion.sheetClose(), () => {
+    const anim = this.isWideModal() ? MiuixMotion.dialogClose() : MiuixMotion.sheetClose();
+    runAnimated(this.getUIContext(), anim, () => {
       this.sheetEntered = false;
       this.dragOffsetY = 0;
     });
@@ -162,7 +230,7 @@ export struct TextPreviewDialog {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
+    Stack({ alignContent: this.isWideModal() ? Alignment.Center : Alignment.Bottom }) {
       Column()
         .width('100%')
         .height('100%')
@@ -175,16 +243,18 @@ export struct TextPreviewDialog {
 
       Column() {
         Column() {
-          Column() {
-            Row()
-              .width(36)
-              .height(4)
-              .borderRadius(2)
-              .backgroundColor(this.colors.outline)
+          if (!this.isWideModal()) {
+            Column() {
+              Row()
+                .width(36)
+                .height(4)
+                .borderRadius(2)
+                .backgroundColor(this.colors.outline)
+            }
+            .width('100%')
+            .padding({ top: 10, bottom: 8 })
+            .alignItems(HorizontalAlign.Center)
           }
-          .width('100%')
-          .padding({ top: 10, bottom: 8 })
-          .alignItems(HorizontalAlign.Center)
 
           Row({ space: 10 }) {
             Stack({ alignContent: Alignment.Center }) {
@@ -263,21 +333,21 @@ export struct TextPreviewDialog {
             .alignItems(VerticalAlign.Center)
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 4, bottom: 12 })
+          .padding({ left: 16, right: 16, top: this.isWideModal() ? 14 : 4, bottom: 12 })
           .alignItems(VerticalAlign.Center)
         }
         .width('100%')
         .gesture(
           PanGesture({ direction: PanDirection.Vertical, distance: 6 })
             .onActionUpdate((event: GestureEvent) => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               const dy = event.offsetY;
               this.dragOffsetY = dy > 0 ? dy : Math.max(-12, dy * 0.12);
             })
             .onActionEnd((event: GestureEvent) => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               if (this.dragOffsetY > 84 || event.velocityY > 650) {
@@ -289,7 +359,7 @@ export struct TextPreviewDialog {
               }
             })
             .onActionCancel(() => {
-              if (this.isClosing || !this.sheetEntered) {
+              if (this.isWideModal() || this.isClosing || !this.sheetEntered) {
                 return;
               }
               runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
@@ -344,13 +414,17 @@ export struct TextPreviewDialog {
         .scrollBar(BarState.Auto)
         .edgeEffect(EdgeEffect.Spring)
       }
-      .width('100%')
-      .height('82%')
-      .borderRadius({ topLeft: 28, topRight: 28 })
+      .width(this.getCardWidth())
+      .height(this.getCardHeight())
+      .borderRadius(this.getCardBorderRadius())
+      .border({ width: this.isWideModal() ? 0.5 : 0, color: this.colors.outline })
+      .shadow(this.getCardShadow())
       .backgroundColor(this.colors.surfaceContainerElevated)
-      .padding({ bottom: Math.max(this.bottomSafeAreaVp, 20) })
+      .padding({ bottom: this.isWideModal() ? 16 : Math.max(this.bottomSafeAreaVp, 20) })
       .clip(true)
-      .translate({ y: this.getSheetTranslateY() })
+      .translate({ y: this.getCardTranslateY() })
+      .scale(this.getCardScale())
+      .opacity(this.getCardOpacity())
       .onAreaChange((_oldVal: Area, newVal: Area) => {
         this.handleSheetAreaChange(Number(newVal.height));
       })
