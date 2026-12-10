@@ -30,6 +30,8 @@ export struct SettingsView {
   @State workspaceStats: DirStats = { fileCount: 0, dirCount: 0, totalBytes: 0 };
   @State previewCacheBytes: number = 0;
   @State isHeaderCollapsed: boolean = false;
+  @State themeSegInnerWidth: number = 0;
+  @State viewSegInnerWidth: number = 0;
 
   private scroller: Scroller = new Scroller();
   private activeDialogController: CustomDialogController | null = null;
@@ -123,11 +125,14 @@ export struct SettingsView {
   }
 
   private applyThemePreference(pref: ThemePreference): void {
+    if (pref === this.themePreference) {
+      return;
+    }
     PreferencesService.getInstance().setThemePreference(pref);
     AppStorage.setOrCreate('themePreference', pref);
     const systemIsDark = AppStorage.get<boolean>('systemIsDark') ?? false;
     const isDark = pref === ThemePreference.DARK || (pref === ThemePreference.SYSTEM && systemIsDark);
-    runAnimated(this.getUIContext(), MiuixMotion.easeStandard(), () => {
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
       this.themePreference = pref;
       AppStorage.setOrCreate('isDarkMode', isDark);
     });
@@ -155,9 +160,38 @@ export struct SettingsView {
   }
 
   private applyDefaultViewMode(mode: ViewMode): void {
-    this.defaultViewMode = mode;
+    if (mode === this.defaultViewMode) {
+      return;
+    }
     PreferencesService.getInstance().setDefaultViewMode(mode);
     AppStorage.setOrCreate('defaultViewMode', mode);
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.defaultViewMode = mode;
+    });
+  }
+
+  private getThemeIndex(): number {
+    if (this.themePreference === ThemePreference.LIGHT) {
+      return 1;
+    }
+    if (this.themePreference === ThemePreference.DARK) {
+      return 2;
+    }
+    return 0;
+  }
+
+  private getThemeIndicatorOffsetX(): number {
+    if (this.themeSegInnerWidth <= 0) {
+      return 0;
+    }
+    return (this.themeSegInnerWidth / 3) * this.getThemeIndex();
+  }
+
+  private getViewModeIndicatorOffsetX(): number {
+    if (this.viewSegInnerWidth <= 0) {
+      return 0;
+    }
+    return this.defaultViewMode === ViewMode.GRID ? (this.viewSegInnerWidth / 2) : 0;
   }
 
   private confirmClearPreviewCache(): void {
@@ -235,10 +269,9 @@ export struct SettingsView {
     .layoutWeight(1)
     .height(36)
     .borderRadius(MiuixTokens.radius.pill)
-    .backgroundColor(this.themePreference === pref ? this.colors.primary : this.colors.surfaceContainerHigh)
+    .backgroundColor(Color.Transparent)
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
-    .animation(MiuixMotion.springSnappy())
     .clickEffect(MiuixMotion.CLICK_LIGHT)
     .onClick(() => {
       this.applyThemePreference(pref);
@@ -260,10 +293,9 @@ export struct SettingsView {
     .layoutWeight(1)
     .height(36)
     .borderRadius(MiuixTokens.radius.pill)
-    .backgroundColor(this.defaultViewMode === mode ? this.colors.primary : this.colors.surfaceContainerHigh)
+    .backgroundColor(Color.Transparent)
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
-    .animation(MiuixMotion.springSnappy())
     .clickEffect(MiuixMotion.CLICK_LIGHT)
     .onClick(() => {
       this.applyDefaultViewMode(mode);
@@ -294,12 +326,33 @@ export struct SettingsView {
                   .fontColor(this.colors.onSurface)
                   .width('100%')
 
-                Row({ space: 8 }) {
-                  this.buildThemePill('跟随系统', $r('sys.symbol.slider_horizontal_2'), ThemePreference.SYSTEM)
-                  this.buildThemePill('浅色', $r('sys.symbol.sun_max'), ThemePreference.LIGHT)
-                  this.buildThemePill('深色', $r('sys.symbol.moon'), ThemePreference.DARK)
+                Stack({ alignContent: Alignment.Start }) {
+                  Row()
+                    .width(this.themeSegInnerWidth > 0 ? this.themeSegInnerWidth / 3 : '33.33%')
+                    .height(36)
+                    .borderRadius(MiuixTokens.radius.pill)
+                    .backgroundColor(this.colors.primary)
+                    .translate({ x: this.getThemeIndicatorOffsetX() })
+
+                  Row() {
+                    this.buildThemePill('跟随系统', $r('sys.symbol.slider_horizontal_2'), ThemePreference.SYSTEM)
+                    this.buildThemePill('浅色', $r('sys.symbol.sun_max'), ThemePreference.LIGHT)
+                    this.buildThemePill('深色', $r('sys.symbol.moon'), ThemePreference.DARK)
+                  }
+                  .width('100%')
+                  .height(36)
+                  .alignItems(VerticalAlign.Center)
                 }
                 .width('100%')
+                .padding(4)
+                .borderRadius(MiuixTokens.radius.pill)
+                .backgroundColor(this.colors.surfaceContainerHigh)
+                .onAreaChange((_oldVal: Area, newVal: Area) => {
+                  const innerVal = Math.max(0, Number(newVal.width) - 8);
+                  if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.themeSegInnerWidth) > 0.5) {
+                    this.themeSegInnerWidth = innerVal;
+                  }
+                })
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 14, bottom: 14 })
@@ -313,11 +366,32 @@ export struct SettingsView {
                   .fontColor(this.colors.onSurface)
                   .width('100%')
 
-                Row({ space: 8 }) {
-                  this.buildViewModePill('列表', $r('sys.symbol.list_bullet'), ViewMode.LIST)
-                  this.buildViewModePill('网格', $r('sys.symbol.square_grid_2x2'), ViewMode.GRID)
+                Stack({ alignContent: Alignment.Start }) {
+                  Row()
+                    .width(this.viewSegInnerWidth > 0 ? this.viewSegInnerWidth / 2 : '50%')
+                    .height(36)
+                    .borderRadius(MiuixTokens.radius.pill)
+                    .backgroundColor(this.colors.primary)
+                    .translate({ x: this.getViewModeIndicatorOffsetX() })
+
+                  Row() {
+                    this.buildViewModePill('列表', $r('sys.symbol.list_bullet'), ViewMode.LIST)
+                    this.buildViewModePill('网格', $r('sys.symbol.square_grid_2x2'), ViewMode.GRID)
+                  }
+                  .width('100%')
+                  .height(36)
+                  .alignItems(VerticalAlign.Center)
                 }
                 .width('100%')
+                .padding(4)
+                .borderRadius(MiuixTokens.radius.pill)
+                .backgroundColor(this.colors.surfaceContainerHigh)
+                .onAreaChange((_oldVal: Area, newVal: Area) => {
+                  const innerVal = Math.max(0, Number(newVal.width) - 8);
+                  if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.viewSegInnerWidth) > 0.5) {
+                    this.viewSegInnerWidth = innerVal;
+                  }
+                })
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 14, bottom: 14 })

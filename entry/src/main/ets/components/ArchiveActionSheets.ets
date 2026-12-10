@@ -2,7 +2,7 @@ import { CompressConfig, ExtractConfig } from '../model/ArchiveModels';
 import { FileCategory, SortField, SortOrder, ViewMode } from '../model/FileModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
-import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
+import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixDivider } from '../design/MiuixCard';
 import { FileSystemService } from '../services/FileSystemService';
 
@@ -714,8 +714,97 @@ export struct FileActionSheet {
   options: FileActionOption[] = [];
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onSelect?: (optionId: string) => void;
+  dismissBridge?: SheetDismissBridge;
+  @StorageProp('bottomSafeAreaVp') bottomSafeAreaVp: number = 24;
+  @State sheetEntered: boolean = false;
+  @State sheetHeight: number = 0;
+  @State dragOffsetY: number = 0;
+  private isClosing: boolean = false;
+  private isAlive: boolean = true;
+  private enterScheduled: boolean = false;
+  private enterTimerId: number = -1;
+  private closeTimerId: number = -1;
+  private readonly boundDismissHandler: () => void = (): void => {
+    this.dismissSheet();
+  };
 
-  private closeDialog(): void {
+  aboutToAppear(): void {
+    this.isAlive = true;
+    this.isClosing = false;
+    this.sheetEntered = false;
+    this.dragOffsetY = 0;
+    this.enterScheduled = false;
+    if (this.dismissBridge !== undefined) {
+      this.dismissBridge.bind(this.boundDismissHandler);
+    }
+    this.enterTimerId = setTimeout(() => {
+      this.triggerEnterAnimation();
+    }, 48);
+  }
+
+  aboutToDisappear(): void {
+    this.isAlive = false;
+    if (this.dismissBridge !== undefined) {
+      this.dismissBridge.unbind(this.boundDismissHandler);
+    }
+    if (this.enterTimerId >= 0) {
+      clearTimeout(this.enterTimerId);
+      this.enterTimerId = -1;
+    }
+    if (this.closeTimerId >= 0) {
+      clearTimeout(this.closeTimerId);
+      this.closeTimerId = -1;
+    }
+  }
+
+  private handleSheetAreaChange(heightVal: number): void {
+    if (!Number.isFinite(heightVal) || heightVal <= 0) {
+      return;
+    }
+    if (Math.abs(heightVal - this.sheetHeight) > 1) {
+      this.sheetHeight = heightVal;
+    }
+    if (!this.enterScheduled) {
+      this.enterScheduled = true;
+      if (this.enterTimerId >= 0) {
+        clearTimeout(this.enterTimerId);
+      }
+      this.enterTimerId = setTimeout(() => {
+        this.triggerEnterAnimation();
+      }, 16);
+    }
+  }
+
+  private triggerEnterAnimation(): void {
+    this.enterTimerId = -1;
+    if (!this.isAlive || this.isClosing || this.sheetEntered) {
+      return;
+    }
+    this.enterScheduled = true;
+    runAnimated(this.getUIContext(), MiuixMotion.sheetOpen(), () => {
+      this.sheetEntered = true;
+    });
+  }
+
+  private getClosedOffsetY(): number {
+    return this.sheetHeight > 0 ? this.sheetHeight + 28 : 960;
+  }
+
+  private getSheetTranslateY(): number {
+    return this.sheetEntered ? this.dragOffsetY : this.getClosedOffsetY();
+  }
+
+  private getScrimOpacity(): number {
+    if (!this.sheetEntered) {
+      return 0;
+    }
+    if (this.dragOffsetY <= 0) {
+      return 1;
+    }
+    return Math.max(0, 1 - this.dragOffsetY / Math.max(this.sheetHeight, 240));
+  }
+
+  private closeControllerImmediate(): void {
     if (this.controller !== undefined && this.controller !== null) {
       try {
         this.controller.close();
@@ -723,6 +812,34 @@ export struct FileActionSheet {
         // Ignore close failure
       }
     }
+  }
+
+  private dismissSheet(onAfterClose?: () => void): void {
+    if (this.isClosing) {
+      return;
+    }
+    this.isClosing = true;
+    if (this.enterTimerId >= 0) {
+      clearTimeout(this.enterTimerId);
+      this.enterTimerId = -1;
+    }
+    runAnimated(this.getUIContext(), MiuixMotion.sheetClose(), () => {
+      this.sheetEntered = false;
+      this.dragOffsetY = 0;
+    });
+    if (this.closeTimerId >= 0) {
+      clearTimeout(this.closeTimerId);
+    }
+    this.closeTimerId = setTimeout(() => {
+      this.closeTimerId = -1;
+      if (!this.isAlive) {
+        return;
+      }
+      this.closeControllerImmediate();
+      if (onAfterClose !== undefined) {
+        onAfterClose();
+      }
+    }, MiuixMotion.SHEET_CLOSE_DURATION_MS);
   }
 
   @Builder
@@ -739,116 +856,175 @@ export struct FileActionSheet {
   }
 
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(this.colors.scrim)
+        .opacity(this.getScrimOpacity())
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .onClick(() => {
+          this.dismissSheet();
+        })
+
       Column() {
-        Row()
-          .width(36)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(this.colors.outline)
-      }
-      .width('100%')
-      .padding({ top: 10, bottom: 8 })
-      .alignItems(HorizontalAlign.Center)
-
-      Row({ space: 12 }) {
-        this.buildHeaderBadge(getCategoryVisual(this.category, this.colors))
-
-        Column({ space: 2 }) {
-          Text(this.title)
-            .fontSize(MiuixTokens.typography.headline)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.colors.onSurface)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
-
-          if (this.subtitle.length > 0) {
-            Text(this.subtitle)
-              .fontSize(MiuixTokens.typography.caption)
-              .fontColor(this.colors.onSurfaceVariant)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .width('100%')
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
-      .padding({ left: 20, right: 20, top: 4, bottom: 14 })
-      .alignItems(VerticalAlign.Center)
-
-      MiuixDivider({ colors: this.colors, insetLeft: 0 })
-
-      Scroll() {
         Column() {
-          ForEach(this.options, (opt: FileActionOption, index: number) => {
-            Column() {
-              Row({ space: 12 }) {
-                Stack({ alignContent: Alignment.Center }) {
-                  SymbolGlyph(opt.symbol)
-                    .fontSize(18)
-                    .fontColor([opt.isDanger ? this.colors.danger : this.colors.primary])
-                }
-                .width(36)
-                .height(36)
-                .borderRadius(10)
-                .backgroundColor(opt.isDanger ? this.colors.dangerContainer : this.colors.primaryContainer)
+          Column() {
+            Row()
+              .width(36)
+              .height(4)
+              .borderRadius(2)
+              .backgroundColor(this.colors.outline)
+          }
+          .width('100%')
+          .padding({ top: 10, bottom: 8 })
+          .alignItems(HorizontalAlign.Center)
 
-                Text(opt.label)
-                  .fontSize(MiuixTokens.typography.body)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(opt.isDanger ? this.colors.danger : this.colors.onSurface)
-                  .layoutWeight(1)
+          Row({ space: 12 }) {
+            this.buildHeaderBadge(getCategoryVisual(this.category, this.colors))
+
+            Column({ space: 2 }) {
+              Text(this.title)
+                .fontSize(MiuixTokens.typography.headline)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.colors.onSurface)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .width('100%')
+
+              if (this.subtitle.length > 0) {
+                Text(this.subtitle)
+                  .fontSize(MiuixTokens.typography.caption)
+                  .fontColor(this.colors.onSurfaceVariant)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .width('100%')
-              .padding({ left: 20, right: 20, top: 12, bottom: 12 })
-              .alignItems(VerticalAlign.Center)
-              .clickEffect(MiuixMotion.CLICK_ROW)
-              .onClick(() => {
-                this.closeDialog();
-                if (this.onSelect !== undefined) {
-                  this.onSelect(opt.id);
-                }
-              })
-
-              if (index < this.options.length - 1) {
-                MiuixDivider({ colors: this.colors, insetLeft: 68 })
+                  .width('100%')
               }
             }
-            .width('100%')
-          }, (opt: FileActionOption, index: number) => `${index}_${opt.id}`)
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20, top: 4, bottom: 14 })
+          .alignItems(VerticalAlign.Center)
         }
         .width('100%')
-      }
-      .constraintSize({ maxHeight: 360 })
-      .align(Alignment.TopStart)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      .width('100%')
+        .gesture(
+          PanGesture({ direction: PanDirection.Vertical, distance: 6 })
+            .onActionUpdate((event: GestureEvent) => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              const dy = event.offsetY;
+              this.dragOffsetY = dy > 0 ? dy : Math.max(-12, dy * 0.12);
+            })
+            .onActionEnd((event: GestureEvent) => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              if (this.dragOffsetY > 84 || event.velocityY > 650) {
+                this.dismissSheet();
+              } else {
+                runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                  this.dragOffsetY = 0;
+                });
+              }
+            })
+            .onActionCancel(() => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.dragOffsetY = 0;
+              })
+            })
+        )
 
-      Button('取消')
-        .width('90%')
-        .height(46)
-        .fontSize(MiuixTokens.typography.body)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.colors.onSurface)
-        .backgroundColor(this.colors.surfaceContainerHigh)
-        .borderRadius(MiuixTokens.radius.pill)
-        .margin({ top: 12 })
-        .clickEffect(MiuixMotion.CLICK_LIGHT)
-        .onClick(() => {
-          this.closeDialog();
-        })
+        MiuixDivider({ colors: this.colors, insetLeft: 0 })
+
+        Scroll() {
+          Column() {
+            ForEach(this.options, (opt: FileActionOption, index: number) => {
+              Column() {
+                Row({ space: 12 }) {
+                  Stack({ alignContent: Alignment.Center }) {
+                    SymbolGlyph(opt.symbol)
+                      .fontSize(18)
+                      .fontColor([opt.isDanger ? this.colors.danger : this.colors.primary])
+                  }
+                  .width(36)
+                  .height(36)
+                  .borderRadius(10)
+                  .backgroundColor(opt.isDanger ? this.colors.dangerContainer : this.colors.primaryContainer)
+
+                  Text(opt.label)
+                    .fontSize(MiuixTokens.typography.body)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(opt.isDanger ? this.colors.danger : this.colors.onSurface)
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .width('100%')
+                .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+                .alignItems(VerticalAlign.Center)
+                .clickEffect(MiuixMotion.CLICK_ROW)
+                .onClick(() => {
+                  const selectedId = opt.id;
+                  this.dismissSheet(() => {
+                    if (this.onSelect !== undefined) {
+                      this.onSelect(selectedId);
+                    }
+                  });
+                })
+
+                if (index < this.options.length - 1) {
+                  MiuixDivider({ colors: this.colors, insetLeft: 68 })
+                }
+              }
+              .width('100%')
+            }, (opt: FileActionOption, index: number) => `${index}_${opt.id}`)
+          }
+          .width('100%')
+        }
+        .constraintSize({ maxHeight: 360 })
+        .flexShrink(1)
+        .align(Alignment.TopStart)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .width('100%')
+
+        Button('取消')
+          .width('90%')
+          .height(46)
+          .fontSize(MiuixTokens.typography.body)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.colors.onSurface)
+          .backgroundColor(this.colors.surfaceContainerHigh)
+          .borderRadius(MiuixTokens.radius.pill)
+          .margin({ top: 12 })
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            this.dismissSheet();
+          })
+      }
+      .width('100%')
+      .constraintSize({ maxHeight: '85%' })
+      .borderRadius({ topLeft: 28, topRight: 28 })
+      .backgroundColor(this.colors.surfaceContainerElevated)
+      .padding({ bottom: Math.max(this.bottomSafeAreaVp, 20) })
+      .clip(true)
+      .translate({ y: this.getSheetTranslateY() })
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        this.handleSheetAreaChange(Number(newVal.height));
+      })
+      .onClick(() => {
+        // Absorb clicks inside the sheet
+      })
     }
     .width('100%')
-    .borderRadius({ topLeft: 28, topRight: 28 })
-    .backgroundColor(this.colors.surfaceContainerElevated)
-    .padding({ bottom: 24 })
-    .clip(true)
+    .height('100%')
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }
 
@@ -860,17 +1036,105 @@ export struct SortFilterSheet {
   currentViewMode: ViewMode = ViewMode.LIST;
   colors: MiuixColorScheme = LIGHT_COLOR_SCHEME;
   onApply?: (field: SortField, order: SortOrder, viewMode: ViewMode) => void;
+  dismissBridge?: SheetDismissBridge;
+  @StorageProp('bottomSafeAreaVp') bottomSafeAreaVp: number = 24;
   @State selectedField: SortField = SortField.NAME;
   @State selectedOrder: SortOrder = SortOrder.ASC;
   @State selectedViewMode: ViewMode = ViewMode.LIST;
+  @State viewSegInnerWidth: number = 0;
+  @State orderSegInnerWidth: number = 0;
+  @State sheetEntered: boolean = false;
+  @State sheetHeight: number = 0;
+  @State dragOffsetY: number = 0;
+  private isClosing: boolean = false;
+  private isAlive: boolean = true;
+  private enterScheduled: boolean = false;
+  private enterTimerId: number = -1;
+  private closeTimerId: number = -1;
+  private readonly boundDismissHandler: () => void = (): void => {
+    this.dismissSheet();
+  };
 
   aboutToAppear(): void {
+    this.isAlive = true;
+    this.isClosing = false;
+    this.sheetEntered = false;
+    this.dragOffsetY = 0;
+    this.enterScheduled = false;
     this.selectedField = this.currentField;
     this.selectedOrder = this.currentOrder;
     this.selectedViewMode = this.currentViewMode;
+    if (this.dismissBridge !== undefined) {
+      this.dismissBridge.bind(this.boundDismissHandler);
+    }
+    this.enterTimerId = setTimeout(() => {
+      this.triggerEnterAnimation();
+    }, 48);
   }
 
-  private closeDialog(): void {
+  aboutToDisappear(): void {
+    this.isAlive = false;
+    if (this.dismissBridge !== undefined) {
+      this.dismissBridge.unbind(this.boundDismissHandler);
+    }
+    if (this.enterTimerId >= 0) {
+      clearTimeout(this.enterTimerId);
+      this.enterTimerId = -1;
+    }
+    if (this.closeTimerId >= 0) {
+      clearTimeout(this.closeTimerId);
+      this.closeTimerId = -1;
+    }
+  }
+
+  private handleSheetAreaChange(heightVal: number): void {
+    if (!Number.isFinite(heightVal) || heightVal <= 0) {
+      return;
+    }
+    if (Math.abs(heightVal - this.sheetHeight) > 1) {
+      this.sheetHeight = heightVal;
+    }
+    if (!this.enterScheduled) {
+      this.enterScheduled = true;
+      if (this.enterTimerId >= 0) {
+        clearTimeout(this.enterTimerId);
+      }
+      this.enterTimerId = setTimeout(() => {
+        this.triggerEnterAnimation();
+      }, 16);
+    }
+  }
+
+  private triggerEnterAnimation(): void {
+    this.enterTimerId = -1;
+    if (!this.isAlive || this.isClosing || this.sheetEntered) {
+      return;
+    }
+    this.enterScheduled = true;
+    runAnimated(this.getUIContext(), MiuixMotion.sheetOpen(), () => {
+      this.sheetEntered = true;
+    });
+  }
+
+  private getClosedOffsetY(): number {
+    return this.sheetHeight > 0 ? this.sheetHeight + 28 : 960;
+  }
+
+  private getSheetTranslateY(): number {
+    return this.sheetEntered ? this.dragOffsetY : this.getClosedOffsetY();
+  }
+
+  private getScrimOpacity(): number {
+    if (!this.sheetEntered) {
+      return 0;
+    }
+    if (this.dragOffsetY <= 0) {
+      return 1;
+    }
+    return Math.max(0, 1 - this.dragOffsetY / Math.max(this.sheetHeight, 240));
+  }
+
+  private closeControllerImmediate(): void {
     if (this.controller !== undefined && this.controller !== null) {
       try {
         this.controller.close();
@@ -880,252 +1144,387 @@ export struct SortFilterSheet {
     }
   }
 
+  private dismissSheet(onAfterClose?: () => void): void {
+    if (this.isClosing) {
+      return;
+    }
+    this.isClosing = true;
+    if (this.enterTimerId >= 0) {
+      clearTimeout(this.enterTimerId);
+      this.enterTimerId = -1;
+    }
+    runAnimated(this.getUIContext(), MiuixMotion.sheetClose(), () => {
+      this.sheetEntered = false;
+      this.dragOffsetY = 0;
+    });
+    if (this.closeTimerId >= 0) {
+      clearTimeout(this.closeTimerId);
+    }
+    this.closeTimerId = setTimeout(() => {
+      this.closeTimerId = -1;
+      if (!this.isAlive) {
+        return;
+      }
+      this.closeControllerImmediate();
+      if (onAfterClose !== undefined) {
+        onAfterClose();
+      }
+    }, MiuixMotion.SHEET_CLOSE_DURATION_MS);
+  }
+
   private handleApply(): void {
     const field = this.selectedField;
     const order = this.selectedOrder;
     const viewMode = this.selectedViewMode;
-    this.closeDialog();
-    if (this.onApply !== undefined) {
-      this.onApply(field, order, viewMode);
-    }
+    this.dismissSheet(() => {
+      if (this.onApply !== undefined) {
+        this.onApply(field, order, viewMode);
+      }
+    });
   }
 
   build() {
-    Column() {
-      Column() {
-        Row()
-          .width(36)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(this.colors.outline)
-      }
-      .width('100%')
-      .padding({ top: 10, bottom: 8 })
-      .alignItems(HorizontalAlign.Center)
-
-      Row() {
-        Text('排序与视图')
-          .fontSize(MiuixTokens.typography.title)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.colors.onSurface)
-          .layoutWeight(1)
-
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.xmark'))
-            .fontSize(15)
-            .fontColor([this.colors.onSurfaceVariant])
-        }
-        .width(32)
-        .height(32)
-        .backgroundColor(this.colors.surfaceContainerHigh)
-        .clickEffect(MiuixMotion.CLICK_LIGHT)
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(this.colors.scrim)
+        .opacity(this.getScrimOpacity())
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .onClick(() => {
-          this.closeDialog();
+          this.dismissSheet();
         })
-      }
-      .width('100%')
-      .padding({ left: 20, right: 20, top: 4, bottom: 14 })
-      .alignItems(VerticalAlign.Center)
 
-      Column({ space: 14 }) {
-        Column({ space: 8 }) {
-          Text('布局视图')
-            .fontSize(MiuixTokens.typography.subhead)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.colors.onSurfaceVariant)
-            .width('100%')
+      Column() {
+        Column() {
+          Column() {
+            Row()
+              .width(36)
+              .height(4)
+              .borderRadius(2)
+              .backgroundColor(this.colors.outline)
+          }
+          .width('100%')
+          .padding({ top: 10, bottom: 8 })
+          .alignItems(HorizontalAlign.Center)
 
-          Row({ space: 10 }) {
-            Row({ space: 6 }) {
-              SymbolGlyph($r('sys.symbol.list_bullet'))
-                .fontSize(16)
-                .fontColor([this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface])
+          Row() {
+            Text('排序与视图')
+              .fontSize(MiuixTokens.typography.title)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.colors.onSurface)
+              .layoutWeight(1)
 
-              Text('列表')
-                .fontSize(MiuixTokens.typography.body)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface)
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(15)
+                .fontColor([this.colors.onSurfaceVariant])
             }
-            .layoutWeight(1)
-            .height(42)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(VerticalAlign.Center)
-            .borderRadius(MiuixTokens.radius.pill)
-            .backgroundColor(this.selectedViewMode === ViewMode.LIST
-              ? this.colors.primary
-              : this.colors.surfaceContainerHigh)
-            .animation(MiuixMotion.springSnappy())
+            .width(32)
+            .height(32)
+            .backgroundColor(this.colors.surfaceContainerHigh)
             .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
-              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                this.selectedViewMode = ViewMode.LIST;
-              });
-            })
-
-            Row({ space: 6 }) {
-              SymbolGlyph($r('sys.symbol.square_grid_2x2'))
-                .fontSize(16)
-                .fontColor([this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface])
-
-              Text('网格')
-                .fontSize(MiuixTokens.typography.body)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface)
-            }
-            .layoutWeight(1)
-            .height(42)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(VerticalAlign.Center)
-            .borderRadius(MiuixTokens.radius.pill)
-            .backgroundColor(this.selectedViewMode === ViewMode.GRID
-              ? this.colors.primary
-              : this.colors.surfaceContainerHigh)
-            .animation(MiuixMotion.springSnappy())
-            .clickEffect(MiuixMotion.CLICK_LIGHT)
-            .onClick(() => {
-              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                this.selectedViewMode = ViewMode.GRID;
-              });
+              this.dismissSheet();
             })
           }
           .width('100%')
+          .padding({ left: 20, right: 20, top: 4, bottom: 14 })
+          .alignItems(VerticalAlign.Center)
         }
         .width('100%')
+        .gesture(
+          PanGesture({ direction: PanDirection.Vertical, distance: 6 })
+            .onActionUpdate((event: GestureEvent) => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              const dy = event.offsetY;
+              this.dragOffsetY = dy > 0 ? dy : Math.max(-12, dy * 0.12);
+            })
+            .onActionEnd((event: GestureEvent) => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              if (this.dragOffsetY > 84 || event.velocityY > 650) {
+                this.dismissSheet();
+              } else {
+                runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                  this.dragOffsetY = 0;
+                });
+              }
+            })
+            .onActionCancel(() => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.dragOffsetY = 0;
+              });
+            })
+        )
 
-        Column({ space: 8 }) {
-          Text('排序依据')
-            .fontSize(MiuixTokens.typography.subhead)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.colors.onSurfaceVariant)
-            .width('100%')
+        Scroll() {
+          Column({ space: 14 }) {
+            Column({ space: 8 }) {
+              Text('布局视图')
+                .fontSize(MiuixTokens.typography.subhead)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.colors.onSurfaceVariant)
+                .width('100%')
 
-          Column() {
-            ForEach(SORT_FIELD_CHOICES, (choice: SortFieldChoice, index: number) => {
-              Column() {
+              Stack({ alignContent: Alignment.Start }) {
+                Row()
+                  .width(this.viewSegInnerWidth > 0 ? this.viewSegInnerWidth / 2 : '50%')
+                  .height(36)
+                  .borderRadius(MiuixTokens.radius.pill)
+                  .backgroundColor(this.colors.primary)
+                  .translate({ x: this.selectedViewMode === ViewMode.GRID ? (this.viewSegInnerWidth / 2) : 0 })
+
                 Row() {
-                  Text(choice.label)
-                    .fontSize(MiuixTokens.typography.body)
-                    .fontWeight(this.selectedField === choice.value ? FontWeight.Medium : FontWeight.Regular)
-                    .fontColor(this.selectedField === choice.value ? this.colors.primary : this.colors.onSurface)
-                    .layoutWeight(1)
+                  Row({ space: 6 }) {
+                    SymbolGlyph($r('sys.symbol.list_bullet'))
+                      .fontSize(16)
+                      .fontColor([this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface])
 
-                  SymbolGlyph(this.selectedField === choice.value
-                    ? $r('sys.symbol.checkmark_circle_fill')
-                    : $r('sys.symbol.checkmark_circle'))
-                    .fontSize(20)
-                    .fontColor([this.selectedField === choice.value
-                      ? this.colors.primary
-                      : this.colors.onSurfaceSecondary])
+                    Text('列表')
+                      .fontSize(MiuixTokens.typography.body)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.selectedViewMode === ViewMode.LIST ? this.colors.onPrimary : this.colors.onSurface)
+                  }
+                  .layoutWeight(1)
+                  .height(36)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .borderRadius(MiuixTokens.radius.pill)
+                  .backgroundColor(Color.Transparent)
+                  .clickEffect(MiuixMotion.CLICK_LIGHT)
+                  .onClick(() => {
+                    if (this.selectedViewMode !== ViewMode.LIST) {
+                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                        this.selectedViewMode = ViewMode.LIST;
+                      });
+                    }
+                  })
+
+                  Row({ space: 6 }) {
+                    SymbolGlyph($r('sys.symbol.square_grid_2x2'))
+                      .fontSize(16)
+                      .fontColor([this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface])
+
+                    Text('网格')
+                      .fontSize(MiuixTokens.typography.body)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.selectedViewMode === ViewMode.GRID ? this.colors.onPrimary : this.colors.onSurface)
+                  }
+                  .layoutWeight(1)
+                  .height(36)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .borderRadius(MiuixTokens.radius.pill)
+                  .backgroundColor(Color.Transparent)
+                  .clickEffect(MiuixMotion.CLICK_LIGHT)
+                  .onClick(() => {
+                    if (this.selectedViewMode !== ViewMode.GRID) {
+                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                        this.selectedViewMode = ViewMode.GRID;
+                      });
+                    }
+                  })
                 }
                 .width('100%')
-                .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+                .height(36)
                 .alignItems(VerticalAlign.Center)
-                .clickEffect(MiuixMotion.CLICK_ROW)
-                .onClick(() => {
-                  runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
-                    this.selectedField = choice.value;
-                  });
-                })
-
-                if (index < SORT_FIELD_CHOICES.length - 1) {
-                  MiuixDivider({ colors: this.colors, insetLeft: 14 })
-                }
               }
               .width('100%')
-            }, (choice: SortFieldChoice) => choice.value)
-          }
-          .width('100%')
-          .borderRadius(MiuixTokens.radius.card)
-          .backgroundColor(this.colors.surfaceContainerHigh)
-          .clip(true)
-        }
-        .width('100%')
-
-        Column({ space: 8 }) {
-          Text('排序顺序')
-            .fontSize(MiuixTokens.typography.subhead)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.colors.onSurfaceVariant)
+              .padding(4)
+              .borderRadius(MiuixTokens.radius.pill)
+              .backgroundColor(this.colors.surfaceContainerHigh)
+              .onAreaChange((_oldVal: Area, newVal: Area) => {
+                const innerVal = Math.max(0, Number(newVal.width) - 8);
+                if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.viewSegInnerWidth) > 0.5) {
+                  this.viewSegInnerWidth = innerVal;
+                }
+              })
+            }
             .width('100%')
 
-          Row({ space: 10 }) {
-            Row({ space: 6 }) {
-              SymbolGlyph($r('sys.symbol.chevron_up'))
-                .fontSize(15)
-                .fontColor([this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface])
-
-              Text('升序')
-                .fontSize(MiuixTokens.typography.body)
+            Column({ space: 8 }) {
+              Text('排序依据')
+                .fontSize(MiuixTokens.typography.subhead)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface)
+                .fontColor(this.colors.onSurfaceVariant)
+                .width('100%')
+
+              Column() {
+                ForEach(SORT_FIELD_CHOICES, (choice: SortFieldChoice, index: number) => {
+                  Column() {
+                    Row() {
+                      Text(choice.label)
+                        .fontSize(MiuixTokens.typography.body)
+                        .fontWeight(this.selectedField === choice.value ? FontWeight.Medium : FontWeight.Regular)
+                        .fontColor(this.selectedField === choice.value ? this.colors.primary : this.colors.onSurface)
+                        .layoutWeight(1)
+
+                      SymbolGlyph(this.selectedField === choice.value
+                        ? $r('sys.symbol.checkmark_circle_fill')
+                        : $r('sys.symbol.checkmark_circle'))
+                        .fontSize(20)
+                        .fontColor([this.selectedField === choice.value
+                          ? this.colors.primary
+                          : this.colors.onSurfaceSecondary])
+                        .scale({
+                          x: this.selectedField === choice.value ? 1.0 : 0.88,
+                          y: this.selectedField === choice.value ? 1.0 : 0.88
+                        })
+                        .animation(MiuixMotion.springSnappy())
+                    }
+                    .width('100%')
+                    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+                    .alignItems(VerticalAlign.Center)
+                    .clickEffect(MiuixMotion.CLICK_ROW)
+                    .onClick(() => {
+                      runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
+                        this.selectedField = choice.value;
+                      });
+                    })
+
+                    if (index < SORT_FIELD_CHOICES.length - 1) {
+                      MiuixDivider({ colors: this.colors, insetLeft: 14 })
+                    }
+                  }
+                  .width('100%')
+                }, (choice: SortFieldChoice) => choice.value)
+              }
+              .width('100%')
+              .borderRadius(MiuixTokens.radius.card)
+              .backgroundColor(this.colors.surfaceContainerHigh)
+              .clip(true)
             }
-            .layoutWeight(1)
-            .height(42)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(VerticalAlign.Center)
-            .borderRadius(MiuixTokens.radius.pill)
-            .backgroundColor(this.selectedOrder === SortOrder.ASC
-              ? this.colors.primary
-              : this.colors.surfaceContainerHigh)
-            .animation(MiuixMotion.springSnappy())
-            .clickEffect(MiuixMotion.CLICK_LIGHT)
-            .onClick(() => {
-              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                this.selectedOrder = SortOrder.ASC;
-              });
-            })
+            .width('100%')
 
-            Row({ space: 6 }) {
-              SymbolGlyph($r('sys.symbol.chevron_down'))
-                .fontSize(15)
-                .fontColor([this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface])
-
-              Text('降序')
-                .fontSize(MiuixTokens.typography.body)
+            Column({ space: 8 }) {
+              Text('排序顺序')
+                .fontSize(MiuixTokens.typography.subhead)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface)
+                .fontColor(this.colors.onSurfaceVariant)
+                .width('100%')
+
+              Stack({ alignContent: Alignment.Start }) {
+                Row()
+                  .width(this.orderSegInnerWidth > 0 ? this.orderSegInnerWidth / 2 : '50%')
+                  .height(36)
+                  .borderRadius(MiuixTokens.radius.pill)
+                  .backgroundColor(this.colors.primary)
+                  .translate({ x: this.selectedOrder === SortOrder.DESC ? (this.orderSegInnerWidth / 2) : 0 })
+
+                Row() {
+                  Row({ space: 6 }) {
+                    SymbolGlyph($r('sys.symbol.chevron_up'))
+                      .fontSize(15)
+                      .fontColor([this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface])
+
+                    Text('升序')
+                      .fontSize(MiuixTokens.typography.body)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.selectedOrder === SortOrder.ASC ? this.colors.onPrimary : this.colors.onSurface)
+                  }
+                  .layoutWeight(1)
+                  .height(36)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .borderRadius(MiuixTokens.radius.pill)
+                  .backgroundColor(Color.Transparent)
+                  .clickEffect(MiuixMotion.CLICK_LIGHT)
+                  .onClick(() => {
+                    if (this.selectedOrder !== SortOrder.ASC) {
+                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                        this.selectedOrder = SortOrder.ASC;
+                      });
+                    }
+                  })
+
+                  Row({ space: 6 }) {
+                    SymbolGlyph($r('sys.symbol.chevron_down'))
+                      .fontSize(15)
+                      .fontColor([this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface])
+
+                    Text('降序')
+                      .fontSize(MiuixTokens.typography.body)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.selectedOrder === SortOrder.DESC ? this.colors.onPrimary : this.colors.onSurface)
+                  }
+                  .layoutWeight(1)
+                  .height(36)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .borderRadius(MiuixTokens.radius.pill)
+                  .backgroundColor(Color.Transparent)
+                  .clickEffect(MiuixMotion.CLICK_LIGHT)
+                  .onClick(() => {
+                    if (this.selectedOrder !== SortOrder.DESC) {
+                      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                        this.selectedOrder = SortOrder.DESC;
+                      });
+                    }
+                  })
+                }
+                .width('100%')
+                .height(36)
+                .alignItems(VerticalAlign.Center)
+              }
+              .width('100%')
+              .padding(4)
+              .borderRadius(MiuixTokens.radius.pill)
+              .backgroundColor(this.colors.surfaceContainerHigh)
+              .onAreaChange((_oldVal: Area, newVal: Area) => {
+                const innerVal = Math.max(0, Number(newVal.width) - 8);
+                if (Number.isFinite(innerVal) && innerVal > 0 && Math.abs(innerVal - this.orderSegInnerWidth) > 0.5) {
+                  this.orderSegInnerWidth = innerVal;
+                }
+              })
             }
-            .layoutWeight(1)
-            .height(42)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(VerticalAlign.Center)
-            .borderRadius(MiuixTokens.radius.pill)
-            .backgroundColor(this.selectedOrder === SortOrder.DESC
-              ? this.colors.primary
-              : this.colors.surfaceContainerHigh)
-            .animation(MiuixMotion.springSnappy())
-            .clickEffect(MiuixMotion.CLICK_LIGHT)
-            .onClick(() => {
-              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                this.selectedOrder = SortOrder.DESC;
-              });
-            })
+            .width('100%')
           }
           .width('100%')
+          .padding({ left: 20, right: 20 })
         }
         .width('100%')
+        .flexShrink(1)
+        .align(Alignment.TopStart)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+
+        Button('应用')
+          .width('90%')
+          .height(46)
+          .fontSize(MiuixTokens.typography.body)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.colors.onPrimary)
+          .backgroundColor(this.colors.primary)
+          .borderRadius(MiuixTokens.radius.pill)
+          .margin({ top: 18 })
+          .clickEffect(MiuixMotion.CLICK_LIGHT)
+          .onClick(() => {
+            this.handleApply();
+          })
       }
       .width('100%')
-      .padding({ left: 20, right: 20 })
-
-      Button('应用')
-        .width('90%')
-        .height(46)
-        .fontSize(MiuixTokens.typography.body)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.colors.onPrimary)
-        .backgroundColor(this.colors.primary)
-        .borderRadius(MiuixTokens.radius.pill)
-        .margin({ top: 18 })
-        .clickEffect(MiuixMotion.CLICK_LIGHT)
-        .onClick(() => {
-          this.handleApply();
-        })
+      .constraintSize({ maxHeight: '85%' })
+      .borderRadius({ topLeft: 28, topRight: 28 })
+      .backgroundColor(this.colors.surfaceContainerElevated)
+      .padding({ bottom: Math.max(this.bottomSafeAreaVp, 20) })
+      .clip(true)
+      .translate({ y: this.getSheetTranslateY() })
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        this.handleSheetAreaChange(Number(newVal.height));
+      })
+      .onClick(() => {
+        // Absorb clicks inside the sheet
+      })
     }
     .width('100%')
-    .borderRadius({ topLeft: 28, topRight: 28 })
-    .backgroundColor(this.colors.surfaceContainerElevated)
-    .padding({ bottom: 24 })
-    .clip(true)
+    .height('100%')
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

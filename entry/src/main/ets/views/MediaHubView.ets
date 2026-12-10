@@ -23,6 +23,7 @@ export struct MediaHubView {
   @StorageProp('workspaceRefreshTick') @Watch('onStorageChanged') workspaceRefreshTick: number = 0;
 
   @State activeSegment: number = 0;
+  @State segmentDirection: number = 1;
   @State images: FileItem[] = [];
   @State audios: FileItem[] = [];
   @State isHeaderCollapsed: boolean = false;
@@ -193,6 +194,17 @@ export struct MediaHubView {
     return total;
   }
 
+  private selectSegment(target: number): void {
+    if (target === this.activeSegment) {
+      return;
+    }
+    this.segmentDirection = target > this.activeSegment ? 1 : -1;
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.activeSegment = target;
+      this.isHeaderCollapsed = false;
+    });
+  }
+
   @Builder
   buildTopBarActions(): void {
     Row({ space: 8 }) {
@@ -227,7 +239,6 @@ export struct MediaHubView {
           .borderRadius(MiuixTokens.radius.pill)
           .backgroundColor(this.colors.primary)
           .translate({ x: this.activeSegment === 1 ? (this.segInnerWidth / 2) : 0 })
-          .animation(MiuixMotion.springSnappy())
 
         Row() {
           Row({ space: 6 }) {
@@ -248,10 +259,7 @@ export struct MediaHubView {
           .alignItems(VerticalAlign.Center)
           .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
-            runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-              this.activeSegment = 0;
-              this.isHeaderCollapsed = false;
-            });
+            this.selectSegment(0);
           })
 
           Row({ space: 6 }) {
@@ -272,10 +280,7 @@ export struct MediaHubView {
           .alignItems(VerticalAlign.Center)
           .clickEffect(MiuixMotion.CLICK_LIGHT)
           .onClick(() => {
-            runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-              this.activeSegment = 1;
-              this.isHeaderCollapsed = false;
-            });
+            this.selectSegment(1);
           })
         }
         .width('100%')
@@ -582,14 +587,14 @@ export struct MediaHubView {
         }
         .layoutWeight(1)
         .width('100%')
-        .transition(MiuixMotion.contentFadeSlide(12))
+        .transition(MiuixMotion.horizontalTabTransition(this.segmentDirection, 24))
       } else {
         Column() {
           this.buildAudiosTab()
         }
         .layoutWeight(1)
         .width('100%')
-        .transition(MiuixMotion.contentFadeSlide(12))
+        .transition(MiuixMotion.horizontalTabTransition(this.segmentDirection, 24))
       }
     }
     .width('100%')

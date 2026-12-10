@@ -95,9 +95,14 @@ export struct MiuixTopAppBar {
         .alignItems(HorizontalAlign.Start)
         .padding({ left: 16, right: 16, top: 2, bottom: 12 })
         .transition(
-          TransitionEffect.OPACITY
-            .combine(TransitionEffect.translate({ y: -10 }))
-            .animation({ duration: 200, curve: Curve.EaseOut })
+          TransitionEffect.asymmetric(
+            TransitionEffect.OPACITY
+              .combine(TransitionEffect.translate({ y: -10 }))
+              .animation({ duration: 200, curve: Curve.LinearOutSlowIn }),
+            TransitionEffect.OPACITY
+              .combine(TransitionEffect.translate({ y: -8 }))
+              .animation({ duration: 140, curve: Curve.FastOutLinearIn })
+          )
         )
       }
 

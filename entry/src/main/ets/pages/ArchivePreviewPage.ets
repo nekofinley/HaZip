@@ -17,7 +17,7 @@ import {
 } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors, MiuixTokens } from '../design/MiuixTheme';
-import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
+import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider, MiuixSectionHeader } from '../design/MiuixCard';
 import { MiuixFileRow } from '../design/MiuixListItem';
@@ -71,10 +71,13 @@ struct ArchivePreviewPage {
   @State audioSnapshot: AudioPlayerSnapshot = createEmptyAudioSnapshot();
   @State showAudioSheet: boolean = false;
   @State contentOpacity: number = 1;
+  @State contentOffsetX: number = 0;
   @State contentOffsetY: number = 0;
   private listScroller: Scroller = new Scroller();
   private activeDialog: CustomDialogController | null = null;
   private progressDialog: CustomDialogController | null = null;
+  private sheetDismissBridge: SheetDismissBridge = new SheetDismissBridge();
+  private audioSheetBridge: SheetDismissBridge = new SheetDismissBridge();
   private isAlive: boolean = true;
   private contentAnimTimerId: number = -1;
   private audioListener: AudioStateListener = (snapshot: AudioPlayerSnapshot): void => {
@@ -129,9 +132,9 @@ struct ArchivePreviewPage {
 
   onBackPress(): boolean {
     if (this.showAudioSheet) {
-      runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+      if (!this.audioSheetBridge.requestDismiss()) {
         this.showAudioSheet = false;
-      });
+      }
       return true;
     }
     if (this.selectionMode) {
@@ -321,32 +324,60 @@ struct ArchivePreviewPage {
     this.breadcrumbs = this.buildVirtualBreadcrumbs(this.currentVirtualDir);
   }
 
-  private playContentEntrance(): void {
+  private getVirtualDepth(virtualDir: string): number {
+    if (virtualDir.length === 0) {
+      return 0;
+    }
+    return virtualDir.split('/').filter((seg: string) => seg.length > 0).length;
+  }
+
+  private playContentEntrance(direction: number = 0): void {
     if (this.contentAnimTimerId >= 0) {
       clearTimeout(this.contentAnimTimerId);
       this.contentAnimTimerId = -1;
     }
     this.contentOpacity = 0;
-    this.contentOffsetY = 10;
+    if (direction > 0) {
+      this.contentOffsetX = 20;
+      this.contentOffsetY = 0;
+    } else if (direction < 0) {
+      this.contentOffsetX = -20;
+      this.contentOffsetY = 0;
+    } else {
+      this.contentOffsetX = 0;
+      this.contentOffsetY = 8;
+    }
     this.contentAnimTimerId = setTimeout(() => {
       this.contentAnimTimerId = -1;
       if (!this.isAlive) {
         return;
       }
-      runAnimated(this.getUIContext(), MiuixMotion.easeStandard(), () => {
+      runAnimated(this.getUIContext(), MiuixMotion.dirNavEnter(), () => {
         this.contentOpacity = 1;
+        this.contentOffsetX = 0;
         this.contentOffsetY = 0;
       });
     }, 16);
   }
 
   private navigateToVirtualDir(virtualDir: string): void {
+    if (virtualDir === this.currentVirtualDir) {
+      return;
+    }
+    const prevDepth = this.getVirtualDepth(this.currentVirtualDir);
+    const nextDepth = this.getVirtualDepth(virtualDir);
+    let direction = 0;
+    if (nextDepth > prevDepth) {
+      direction = 1;
+    } else if (nextDepth < prevDepth) {
+      direction = -1;
+    }
     runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
       this.currentVirtualDir = virtualDir;
       this.isScrolled = false;
       this.refreshVisibleNodes();
     });
-    this.playContentEntrance();
+    this.playContentEntrance(direction);
     try {
       this.listScroller.scrollEdge(Edge.Top);
     } catch (err) {
@@ -735,14 +766,21 @@ struct ArchivePreviewPage {
           content: preview.text,
           byteLength: preview.byteLength,
           truncated: preview.truncated,
-          colors: this.getColors()
+          colors: this.getColors(),
+          dismissBridge: this.sheetDismissBridge
         }),
         alignment: DialogAlignment.Bottom,
         customStyle: true,
         width: '100%',
-        autoCancel: true,
-        openAnimation: MiuixMotion.dialogOpen(),
-        closeAnimation: MiuixMotion.dialogClose()
+        maskColor: Color.Transparent,
+        autoCancel: false,
+        openAnimation: { duration: 0 },
+        closeAnimation: { duration: 0 },
+        onWillDismiss: (dismissAction: DismissDialogAction) => {
+          if (!this.sheetDismissBridge.requestDismiss()) {
+            dismissAction.dismiss();
+          }
+        }
       });
       this.activeDialog.open();
     } catch (err) {
@@ -803,6 +841,7 @@ struct ArchivePreviewPage {
         category: entry.category,
         options: options,
         colors: this.getColors(),
+        dismissBridge: this.sheetDismissBridge,
         onSelect: (optionId: string) => {
           if (optionId === 'preview_text') {
             this.openTextPreviewDialog(entry.name, cachedPath);
@@ -818,9 +857,15 @@ struct ArchivePreviewPage {
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true,
-      openAnimation: MiuixMotion.dialogOpen(),
-      closeAnimation: MiuixMotion.dialogClose()
+      maskColor: Color.Transparent,
+      autoCancel: false,
+      openAnimation: { duration: 0 },
+      closeAnimation: { duration: 0 },
+      onWillDismiss: (dismissAction: DismissDialogAction) => {
+        if (!this.sheetDismissBridge.requestDismiss()) {
+          dismissAction.dismiss();
+        }
+      }
     });
     this.activeDialog.open();
   }
@@ -845,6 +890,7 @@ struct ArchivePreviewPage {
         category: entry.category,
         options: options,
         colors: this.getColors(),
+        dismissBridge: this.sheetDismissBridge,
         onSelect: (optionId: string) => {
           if (optionId === 'open') {
             this.handleNodeClick(node);
@@ -866,9 +912,15 @@ struct ArchivePreviewPage {
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true,
-      openAnimation: MiuixMotion.dialogOpen(),
-      closeAnimation: MiuixMotion.dialogClose()
+      maskColor: Color.Transparent,
+      autoCancel: false,
+      openAnimation: { duration: 0 },
+      closeAnimation: { duration: 0 },
+      onWillDismiss: (dismissAction: DismissDialogAction) => {
+        if (!this.sheetDismissBridge.requestDismiss()) {
+          dismissAction.dismiss();
+        }
+      }
     });
     this.activeDialog.open();
   }
@@ -1277,9 +1329,7 @@ struct ArchivePreviewPage {
             snapshot: this.audioSnapshot,
             colors: this.getColors(),
             onOpenSheet: () => {
-              runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
-                this.showAudioSheet = true;
-              });
+              this.showAudioSheet = true;
             },
             onTogglePlay: () => {
               AudioPlayerService.getInstance().togglePlayPause().catch(() => {
@@ -1544,7 +1594,7 @@ struct ArchivePreviewPage {
               }
               .width('100%')
               .opacity(this.contentOpacity)
-              .translate({ y: this.contentOffsetY })
+              .translate({ x: this.contentOffsetX, y: this.contentOffsetY })
             }
             .width('100%')
             .padding({ top: 4, bottom: 20 })
@@ -1605,16 +1655,14 @@ struct ArchivePreviewPage {
             snapshot: this.audioSnapshot,
             colors: this.getColors(),
             bottomSafeAreaVp: this.bottomSafeAreaVp,
+            dismissBridge: this.audioSheetBridge,
             onClose: () => {
-              runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
-                this.showAudioSheet = false;
-              });
+              this.showAudioSheet = false;
             }
           })
         }
         .width('100%')
         .height('100%')
-        .transition(MiuixMotion.scrimFadeTransition())
       }
     }
     .width('100%')

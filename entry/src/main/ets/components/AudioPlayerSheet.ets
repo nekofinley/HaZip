@@ -1,7 +1,7 @@
 import { AudioPlayerSnapshot, AudioTrack, PlayMode } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors } from '../design/MiuixTheme';
-import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
+import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixCard, MiuixDivider, MiuixSectionHeader } from '../design/MiuixCard';
 import { AudioPlayerService } from '../services/AudioPlayerService';
 import { FileSystemService } from '../services/FileSystemService';
@@ -15,31 +15,40 @@ export struct AudioPlayerSheet {
   @Prop colors: MiuixColorScheme = getMiuixColors(false);
   @Prop bottomSafeAreaVp: number = 24;
   onClose?: () => void;
+  dismissBridge?: SheetDismissBridge;
   @State isDraggingSlider: boolean = false;
   @State dragMs: number = 0;
   @State sheetEntered: boolean = false;
+  @State sheetHeight: number = 0;
+  @State dragOffsetY: number = 0;
   private isClosing: boolean = false;
   private isAlive: boolean = true;
+  private enterScheduled: boolean = false;
   private enterTimerId: number = -1;
   private closeTimerId: number = -1;
+  private readonly boundDismissHandler: () => void = (): void => {
+    this.requestClose(false);
+  };
 
   aboutToAppear(): void {
     this.isAlive = true;
     this.isClosing = false;
     this.sheetEntered = false;
+    this.dragOffsetY = 0;
+    this.enterScheduled = false;
+    if (this.dismissBridge !== undefined) {
+      this.dismissBridge.bind(this.boundDismissHandler);
+    }
     this.enterTimerId = setTimeout(() => {
-      this.enterTimerId = -1;
-      if (!this.isAlive) {
-        return;
-      }
-      runAnimated(this.getUIContext(), MiuixMotion.springSmooth(), () => {
-        this.sheetEntered = true;
-      });
-    }, 16);
+      this.triggerEnterAnimation();
+    }, 48);
   }
 
   aboutToDisappear(): void {
     this.isAlive = false;
+    if (this.dismissBridge !== undefined) {
+      this.dismissBridge.unbind(this.boundDismissHandler);
+    }
     if (this.enterTimerId >= 0) {
       clearTimeout(this.enterTimerId);
       this.enterTimerId = -1;
@@ -50,13 +59,65 @@ export struct AudioPlayerSheet {
     }
   }
 
+  private handleSheetAreaChange(heightVal: number): void {
+    if (!Number.isFinite(heightVal) || heightVal <= 0) {
+      return;
+    }
+    if (Math.abs(heightVal - this.sheetHeight) > 1) {
+      this.sheetHeight = heightVal;
+    }
+    if (!this.enterScheduled) {
+      this.enterScheduled = true;
+      if (this.enterTimerId >= 0) {
+        clearTimeout(this.enterTimerId);
+      }
+      this.enterTimerId = setTimeout(() => {
+        this.triggerEnterAnimation();
+      }, 16);
+    }
+  }
+
+  private triggerEnterAnimation(): void {
+    this.enterTimerId = -1;
+    if (!this.isAlive || this.isClosing || this.sheetEntered) {
+      return;
+    }
+    this.enterScheduled = true;
+    runAnimated(this.getUIContext(), MiuixMotion.sheetOpen(), () => {
+      this.sheetEntered = true;
+    });
+  }
+
+  private getClosedOffsetY(): number {
+    return this.sheetHeight > 0 ? this.sheetHeight + 28 : 1200;
+  }
+
+  private getSheetTranslateY(): number {
+    return this.sheetEntered ? this.dragOffsetY : this.getClosedOffsetY();
+  }
+
+  private getScrimOpacity(): number {
+    if (!this.sheetEntered) {
+      return 0;
+    }
+    if (this.dragOffsetY <= 0) {
+      return 1;
+    }
+    return Math.max(0, 1 - this.dragOffsetY / Math.max(this.sheetHeight, 240));
+  }
+
   private requestClose(stopAudio: boolean): void {
     if (this.isClosing) {
       return;
     }
     this.isClosing = true;
-    runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+    if (this.enterTimerId >= 0) {
+      clearTimeout(this.enterTimerId);
+      this.enterTimerId = -1;
+    }
+    runAnimated(this.getUIContext(), MiuixMotion.sheetClose(), () => {
       this.sheetEntered = false;
+      this.dragOffsetY = 0;
     });
     if (this.closeTimerId >= 0) {
       clearTimeout(this.closeTimerId);
@@ -74,7 +135,7 @@ export struct AudioPlayerSheet {
       if (this.onClose) {
         this.onClose();
       }
-    }, 175);
+    }, MiuixMotion.SHEET_CLOSE_DURATION_MS);
   }
 
   private getEffectiveMs(): number {
@@ -136,69 +197,103 @@ export struct AudioPlayerSheet {
         .width('100%')
         .height('100%')
         .backgroundColor(this.colors.scrim)
-        .opacity(this.sheetEntered ? 1 : 0)
+        .opacity(this.getScrimOpacity())
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .onClick(() => {
           this.requestClose(false);
         })
 
       Column() {
         Column() {
-          Row()
-            .width(36)
-            .height(4)
-            .borderRadius(2)
-            .backgroundColor(this.colors.outline)
+          Column() {
+            Row()
+              .width(36)
+              .height(4)
+              .borderRadius(2)
+              .backgroundColor(this.colors.outline)
+          }
+          .width('100%')
+          .padding({ top: 10, bottom: 6 })
+          .alignItems(HorizontalAlign.Center)
+
+          Row({ space: 10 }) {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.chevron_down'))
+                .fontSize(18)
+                .fontColor([this.colors.onSurface])
+            }
+            .width(38)
+            .height(38)
+            .backgroundColor(this.colors.surfaceVariant)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
+            .onClick(() => {
+              this.requestClose(false);
+            })
+
+            Row({ space: 6 }) {
+              SymbolGlyph(this.isFromArchive() ? $r('sys.symbol.archivebox_fill') : $r('sys.symbol.music'))
+                .fontSize(13)
+                .fontColor([this.isFromArchive() ? this.colors.archiveColor : this.colors.audioColor])
+
+              Text(this.isFromArchive() ? '压缩包内音频' : '本地音频')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.colors.onSurfaceVariant)
+            }
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .borderRadius(16)
+            .backgroundColor(this.colors.surfaceContainer)
+
+            Blank()
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(16)
+                .fontColor([this.colors.onSurfaceVariant])
+            }
+            .width(38)
+            .height(38)
+            .backgroundColor(this.colors.surfaceVariant)
+            .clickEffect(MiuixMotion.CLICK_LIGHT)
+            .onClick(() => {
+              this.requestClose(true);
+            })
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20, top: 4, bottom: 8 })
+          .alignItems(VerticalAlign.Center)
         }
         .width('100%')
-        .padding({ top: 10, bottom: 6 })
-        .alignItems(HorizontalAlign.Center)
-
-        Row({ space: 10 }) {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.chevron_down'))
-              .fontSize(18)
-              .fontColor([this.colors.onSurface])
-          }
-          .width(38)
-          .height(38)
-          .backgroundColor(this.colors.surfaceVariant)
-          .clickEffect(MiuixMotion.CLICK_LIGHT)
-          .onClick(() => {
-            this.requestClose(false);
-          })
-
-          Row({ space: 6 }) {
-            SymbolGlyph(this.isFromArchive() ? $r('sys.symbol.archivebox_fill') : $r('sys.symbol.music'))
-              .fontSize(13)
-              .fontColor([this.isFromArchive() ? this.colors.archiveColor : this.colors.audioColor])
-
-            Text(this.isFromArchive() ? '压缩包内音频' : '本地音频')
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.colors.onSurfaceVariant)
-          }
-          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-          .borderRadius(16)
-          .backgroundColor(this.colors.surfaceContainer)
-
-          Blank()
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.xmark'))
-              .fontSize(16)
-              .fontColor([this.colors.onSurfaceVariant])
-          }
-          .width(38)
-          .height(38)
-          .backgroundColor(this.colors.surfaceVariant)
-          .clickEffect(MiuixMotion.CLICK_LIGHT)
-          .onClick(() => {
-            this.requestClose(true);
-          })
-        }
-        .width('100%')
-        .padding({ left: 20, right: 20, top: 4, bottom: 8 })
-        .alignItems(VerticalAlign.Center)
+        .gesture(
+          PanGesture({ direction: PanDirection.Vertical, distance: 6 })
+            .onActionUpdate((event: GestureEvent) => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              const dy = event.offsetY;
+              this.dragOffsetY = dy > 0 ? dy : Math.max(-12, dy * 0.12);
+            })
+            .onActionEnd((event: GestureEvent) => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              if (this.dragOffsetY > 84 || event.velocityY > 650) {
+                this.requestClose(false);
+              } else {
+                runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                  this.dragOffsetY = 0;
+                });
+              }
+            })
+            .onActionCancel(() => {
+              if (this.isClosing || !this.sheetEntered) {
+                return;
+              }
+              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+                this.dragOffsetY = 0;
+              });
+            })
+        )
 
         Scroll() {
           Column() {
@@ -534,13 +629,17 @@ export struct AudioPlayerSheet {
       .borderRadius({ topLeft: 28, topRight: 28 })
       .backgroundColor(this.colors.surface)
       .padding({ bottom: Math.max(this.bottomSafeAreaVp, 16) })
-      .translate({ y: this.sheetEntered ? 0 : 280 })
-      .opacity(this.sheetEntered ? 1 : 0.7)
+      .clip(true)
+      .translate({ y: this.getSheetTranslateY() })
+      .onAreaChange((_oldVal: Area, newVal: Area) => {
+        this.handleSheetAreaChange(Number(newVal.height));
+      })
       .onClick(() => {
         // Absorb clicks so sheet interactions do not dismiss via backdrop
       })
     }
     .width('100%')
     .height('100%')
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

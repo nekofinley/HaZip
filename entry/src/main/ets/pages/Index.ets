@@ -4,7 +4,7 @@ import { ArchivePreviewRouteParams } from '../model/ArchiveModels';
 import { AudioPlayerSnapshot } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { getMiuixColors } from '../design/MiuixTheme';
-import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
+import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixFloatingNavBar, NavTabItem } from '../design/MiuixFloatingNavBar';
 import { AudioPlayerSheet } from '../components/AudioPlayerSheet';
 import { createEmptyAudioSnapshot, MiniAudioPlayerBar } from '../components/MiniAudioPlayerBar';
@@ -23,10 +23,12 @@ struct Index {
   @StorageLink('pendingOpenArchivePath') @Watch('onPendingArchiveChange') pendingOpenArchivePath: string = '';
 
   @State currentTab: number = 0;
+  @State tabDirection: number = 1;
   @State showAudioSheet: boolean = false;
   @State audioSnapshot: AudioPlayerSnapshot = createEmptyAudioSnapshot();
 
   private browserController: BrowserViewController = new BrowserViewController();
+  private audioSheetBridge: SheetDismissBridge = new SheetDismissBridge();
   private readonly navTabs: NavTabItem[] = [
     {
       index: 0,
@@ -114,20 +116,28 @@ struct Index {
     return (this.audioSnapshot.currentTrack !== null ? 168 : 96) + this.bottomSafeAreaVp;
   }
 
+  private selectTab(index: number): void {
+    if (index === this.currentTab) {
+      return;
+    }
+    this.tabDirection = index > this.currentTab ? 1 : -1;
+    runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+      this.currentTab = index;
+    });
+  }
+
   onBackPress(): boolean {
     if (this.showAudioSheet) {
-      runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
+      if (!this.audioSheetBridge.requestDismiss()) {
         this.showAudioSheet = false;
-      });
+      }
       return true;
     }
     if (this.currentTab === 0 && this.browserController.handleBack()) {
       return true;
     }
     if (this.currentTab !== 0) {
-      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-        this.currentTab = 0;
-      });
+      this.selectTab(0);
       return true;
     }
     return false;
@@ -147,7 +157,7 @@ struct Index {
           }
           .width('100%')
           .height('100%')
-          .transition(MiuixMotion.contentFadeSlide(10))
+          .transition(MiuixMotion.horizontalTabTransition(this.tabDirection, 22))
         } else if (this.currentTab === 1) {
           Column() {
             MediaHubView({
@@ -158,7 +168,7 @@ struct Index {
           }
           .width('100%')
           .height('100%')
-          .transition(MiuixMotion.contentFadeSlide(10))
+          .transition(MiuixMotion.horizontalTabTransition(this.tabDirection, 22))
         } else {
           Column() {
             SettingsView({
@@ -169,7 +179,7 @@ struct Index {
           }
           .width('100%')
           .height('100%')
-          .transition(MiuixMotion.contentFadeSlide(10))
+          .transition(MiuixMotion.horizontalTabTransition(this.tabDirection, 22))
         }
       }
       .width('100%')
@@ -213,9 +223,7 @@ struct Index {
           tabs: this.navTabs,
           colors: this.getColors(),
           onSelect: (index: number) => {
-            runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-              this.currentTab = index;
-            });
+            this.selectTab(index);
           }
         })
       }
@@ -229,16 +237,14 @@ struct Index {
             snapshot: this.audioSnapshot,
             colors: this.getColors(),
             bottomSafeAreaVp: this.bottomSafeAreaVp,
+            dismissBridge: this.audioSheetBridge,
             onClose: () => {
-              runAnimated(this.getUIContext(), MiuixMotion.dialogClose(), () => {
-                this.showAudioSheet = false;
-              });
+              this.showAudioSheet = false;
             }
           })
         }
         .width('100%')
         .height('100%')
-        .transition(MiuixMotion.scrimFadeTransition())
       }
     }
     .width('100%')

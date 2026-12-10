@@ -19,7 +19,7 @@ import {
 import { AudioTrack, ImageItem, ImageViewerParams } from '../model/MediaModels';
 import { MiuixColorScheme } from '../model/ThemeModels';
 import { CategoryVisual, getCategoryVisual, LIGHT_COLOR_SCHEME, MiuixTokens } from '../design/MiuixTheme';
-import { MiuixMotion, runAnimated } from '../design/MiuixMotion';
+import { MiuixMotion, runAnimated, SheetDismissBridge } from '../design/MiuixMotion';
 import { MiuixTopAppBar } from '../design/MiuixTopAppBar';
 import { MiuixCard, MiuixDivider } from '../design/MiuixCard';
 import { MiuixFileRow } from '../design/MiuixListItem';
@@ -75,12 +75,14 @@ export struct BrowserView {
   @State clipboard: ClipboardState | null = null;
   @State isHeaderCollapsed: boolean = false;
   @State contentOpacity: number = 1;
+  @State contentOffsetX: number = 0;
   @State contentOffsetY: number = 0;
 
   private listScroller: Scroller = new Scroller();
   private gridScroller: Scroller = new Scroller();
   private activeDialogController: CustomDialogController | null = null;
   private progressDialogController: CustomDialogController | null = null;
+  private sheetDismissBridge: SheetDismissBridge = new SheetDismissBridge();
   private isAlive: boolean = true;
   private contentAnimTimerId: number = -1;
 
@@ -282,20 +284,30 @@ export struct BrowserView {
     AppStorage.setOrCreate('workspaceRefreshTick', Date.now());
   }
 
-  private playContentEntrance(): void {
+  private playContentEntrance(direction: number = 0): void {
     if (this.contentAnimTimerId >= 0) {
       clearTimeout(this.contentAnimTimerId);
       this.contentAnimTimerId = -1;
     }
     this.contentOpacity = 0;
-    this.contentOffsetY = 10;
+    if (direction > 0) {
+      this.contentOffsetX = 20;
+      this.contentOffsetY = 0;
+    } else if (direction < 0) {
+      this.contentOffsetX = -20;
+      this.contentOffsetY = 0;
+    } else {
+      this.contentOffsetX = 0;
+      this.contentOffsetY = 8;
+    }
     this.contentAnimTimerId = setTimeout(() => {
       this.contentAnimTimerId = -1;
       if (!this.isAlive) {
         return;
       }
-      runAnimated(this.getUIContext(), MiuixMotion.easeStandard(), () => {
+      runAnimated(this.getUIContext(), MiuixMotion.dirNavEnter(), () => {
         this.contentOpacity = 1;
+        this.contentOffsetX = 0;
         this.contentOffsetY = 0;
       });
     }, 16);
@@ -306,6 +318,26 @@ export struct BrowserView {
     if (norm.length === 0 || !FileSystemService.exists(norm)) {
       this.showToast('目标文件夹不存在');
       return;
+    }
+    const prevNorm = FileSystemService.normalizePath(this.currentDirPath);
+    if (norm === prevNorm) {
+      return;
+    }
+    let direction = 0;
+    if (prevNorm.length > 0) {
+      if (norm.startsWith(`${prevNorm}/`)) {
+        direction = 1;
+      } else if (prevNorm.startsWith(`${norm}/`)) {
+        direction = -1;
+      } else {
+        const prevDepth = prevNorm.split('/').length;
+        const nextDepth = norm.split('/').length;
+        if (nextDepth > prevDepth) {
+          direction = 1;
+        } else if (nextDepth < prevDepth) {
+          direction = -1;
+        }
+      }
     }
     this.currentDirPath = norm;
     runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
@@ -318,7 +350,7 @@ export struct BrowserView {
       this.isHeaderCollapsed = false;
       this.refreshDirectory();
     });
-    this.playContentEntrance();
+    this.playContentEntrance(direction);
     try {
       this.listScroller.scrollEdge(Edge.Top);
       this.gridScroller.scrollEdge(Edge.Top);
@@ -541,14 +573,21 @@ export struct BrowserView {
           content: result.text,
           byteLength: result.byteLength,
           truncated: result.truncated,
-          colors: this.colors
+          colors: this.colors,
+          dismissBridge: this.sheetDismissBridge
         }),
         alignment: DialogAlignment.Bottom,
         customStyle: true,
         width: '100%',
-        autoCancel: true,
-        openAnimation: MiuixMotion.dialogOpen(),
-        closeAnimation: MiuixMotion.dialogClose()
+        maskColor: Color.Transparent,
+        autoCancel: false,
+        openAnimation: { duration: 0 },
+        closeAnimation: { duration: 0 },
+        onWillDismiss: (dismissAction: DismissDialogAction) => {
+          if (!this.sheetDismissBridge.requestDismiss()) {
+            dismissAction.dismiss();
+          }
+        }
       });
       this.activeDialogController.open();
     } catch (err) {
@@ -564,6 +603,7 @@ export struct BrowserView {
         currentOrder: this.sortOrder,
         currentViewMode: this.viewMode,
         colors: this.colors,
+        dismissBridge: this.sheetDismissBridge,
         onApply: (field: SortField, order: SortOrder, mode: ViewMode) => {
           this.sortField = field;
           this.sortOrder = order;
@@ -581,9 +621,15 @@ export struct BrowserView {
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true,
-      openAnimation: MiuixMotion.dialogOpen(),
-      closeAnimation: MiuixMotion.dialogClose()
+      maskColor: Color.Transparent,
+      autoCancel: false,
+      openAnimation: { duration: 0 },
+      closeAnimation: { duration: 0 },
+      onWillDismiss: (dismissAction: DismissDialogAction) => {
+        if (!this.sheetDismissBridge.requestDismiss()) {
+          dismissAction.dismiss();
+        }
+      }
     });
     this.activeDialogController.open();
   }
@@ -622,6 +668,7 @@ export struct BrowserView {
         category: FileCategory.FOLDER,
         options: options,
         colors: this.colors,
+        dismissBridge: this.sheetDismissBridge,
         onSelect: (optionId: string) => {
           if (optionId === 'import_folder') {
             this.importFolderFromSystem().catch(() => {
@@ -637,9 +684,15 @@ export struct BrowserView {
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true,
-      openAnimation: MiuixMotion.dialogOpen(),
-      closeAnimation: MiuixMotion.dialogClose()
+      maskColor: Color.Transparent,
+      autoCancel: false,
+      openAnimation: { duration: 0 },
+      closeAnimation: { duration: 0 },
+      onWillDismiss: (dismissAction: DismissDialogAction) => {
+        if (!this.sheetDismissBridge.requestDismiss()) {
+          dismissAction.dismiss();
+        }
+      }
     });
     this.activeDialogController.open();
   }
@@ -838,6 +891,7 @@ export struct BrowserView {
         category: item.category,
         options: options,
         colors: this.colors,
+        dismissBridge: this.sheetDismissBridge,
         onSelect: (optionId: string) => {
           this.handleFileActionSelect(item, optionId);
         }
@@ -845,9 +899,15 @@ export struct BrowserView {
       alignment: DialogAlignment.Bottom,
       customStyle: true,
       width: '100%',
-      autoCancel: true,
-      openAnimation: MiuixMotion.dialogOpen(),
-      closeAnimation: MiuixMotion.dialogClose()
+      maskColor: Color.Transparent,
+      autoCancel: false,
+      openAnimation: { duration: 0 },
+      closeAnimation: { duration: 0 },
+      onWillDismiss: (dismissAction: DismissDialogAction) => {
+        if (!this.sheetDismissBridge.requestDismiss()) {
+          dismissAction.dismiss();
+        }
+      }
     });
     this.activeDialogController.open();
   }
@@ -1749,14 +1809,14 @@ export struct BrowserView {
             .width('100%')
             .padding({ top: 4, bottom: this.bottomInsetVp + (this.selectionMode ? 76 : 12) })
             .opacity(this.contentOpacity)
-            .translate({ y: this.contentOffsetY })
+            .translate({ x: this.contentOffsetX, y: this.contentOffsetY })
           }
           .layoutWeight(1)
           .width('100%')
           .align(Alignment.TopStart)
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
-          .transition(MiuixMotion.contentFadeSlide(12))
+          .transition(MiuixMotion.viewSwitchTransition())
           .onDidScroll(() => {
             const offsetObj = this.listScroller.currentOffset();
             const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
@@ -1787,8 +1847,8 @@ export struct BrowserView {
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
           .opacity(this.contentOpacity)
-          .translate({ y: this.contentOffsetY })
-          .transition(MiuixMotion.contentFadeSlide(12))
+          .translate({ x: this.contentOffsetX, y: this.contentOffsetY })
+          .transition(MiuixMotion.viewSwitchTransition())
           .onDidScroll(() => {
             const offsetObj = this.gridScroller.currentOffset();
             const yOff = offsetObj !== undefined ? offsetObj.yOffset : 0;
