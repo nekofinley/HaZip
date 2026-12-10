@@ -51,9 +51,9 @@ HaZip brings fast native archiving, local file management, and direct in-archive
 - **Encryption and filename encoding.** Supports legacy `ZipCrypto` encryption and decryption (including Bit-3 Data Descriptor entries) plus automatic UTF-8 / GBK filename fallback for non-UTF-8 archives.
 - **Direct in-archive browsing.** Explore virtual directory trees with breadcrumb navigation, real-time path search, archive summary cards, entry details (`CRC32`, method, encryption status), on-demand preview caching, single-file device export, and recursive nested archive opening.
 - **Flexible extraction and system integration.** Perform full extraction, selective multi-entry extraction (with optional relative path preservation), optional auto-subfolder extraction, and system "Open with" launching via `ohos.want.action.viewData`.
-- **Local file manager.** Switch between the app sandbox workspace and an authorized system Downloads directory; directly import entire folders or multiple files, export files to device storage, switch list/grid layouts, sort by name/size/modified time/type, search, and batch copy/cut/paste/rename/delete.
+- **Local file manager.** Manage files inside the app sandbox workspace; directly import entire folders or multiple files, export files to device storage, switch list/grid layouts, sort by name/size/modified time/type, search, and batch copy/cut/paste/rename/delete.
 - **Built-in image viewer.** Swipe across sibling images via `Swiper` with neighbor preloading, pinch zoom (`100%`–`500%`), double-tap zoom, pan, `90°` counter-clockwise rotation, a synced thumbnail strip, and resolution/source inspection.
-- **Built-in audio player and MediaHub.** Automatically scan media in the workspace and authorized Downloads directory; play local or in-archive audio with `@kit.MediaKit` `AVPlayer`, featuring a floating mini bar, expandable playlist sheet, seek slider, list-loop/single-loop/shuffle modes, and `0.75x`–`2.0x` playback speed.
+- **Built-in audio player and MediaHub.** Automatically scan media in the workspace; play local or in-archive audio with `@kit.MediaKit` `AVPlayer`, featuring a floating mini bar, expandable playlist sheet, seek slider, list-loop/single-loop/shuffle modes, and `0.75x`–`2.0x` playback speed.
 - **Text and code preview.** View plain text and source files (previewing the first `128 KB` for large files) with adjustable font size (`12`–`20 vp`) and local text copy support.
 - **Miuix interface and motion.** Includes light, dark, and system-follow themes, immersive safe-area adaptation, `MiuixMotion` spring transitions (sliding nav/segment pills, collapsing top app bars, tactile `clickEffect` feedback, smooth dialogs/sheets), plus first-launch demo assets and cache cleanup in Settings.
 
@@ -81,7 +81,7 @@ ZIP encryption currently supports legacy `ZipCrypto` only; WinZip AES and strong
 
    Optional flags for `install.ps1`: `-BuildMode debug|release`, `-Clean`, `-SkipBuild`, `-NoLaunch`, `-Target <device_id>`.
 
-4. On first launch, HaZip seeds demo documents, images, audio, and archives into the workspace. You can also authorize the system Downloads directory from the Files tab or Settings.
+4. On first launch, HaZip seeds demo documents, images, audio, and archives into the workspace. You can import files or entire folders directly from the Files tab and export processed files back to device storage.
 
 ## Development
 
@@ -131,7 +131,7 @@ HaZip/
 │           │   ├── ArchivePreviewPage.ets# Direct virtual archive browser & selective extraction
 │           │   └── ImageViewerPage.ets   # Swipe image viewer, zoom, rotation & thumbnail strip
 │           ├── views/
-│           │   ├── BrowserView.ets       # File browser (workspace / Downloads, list / grid)
+│           │   ├── BrowserView.ets       # File browser (workspace, list / grid)
 │           │   ├── MediaHubView.ets      # MediaHub (image grid & audio tracks)
 │           │   └── SettingsView.ets      # Appearance, extraction preferences, cache & about
 │           ├── components/

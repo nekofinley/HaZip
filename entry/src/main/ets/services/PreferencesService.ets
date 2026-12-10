@@ -14,7 +14,6 @@ const KEY_VIEW_MODE = 'default_view_mode';
 const KEY_SORT_FIELD = 'sort_field';
 const KEY_SORT_ORDER = 'sort_order';
 const KEY_EXTRACT_SUBFOLDER = 'extract_to_subfolder';
-const KEY_DOWNLOAD_DIR = 'download_dir_path';
 const KEY_DEMO_SEEDED = 'demo_seeded';
 
 export class PreferencesService {
@@ -100,14 +99,6 @@ export class PreferencesService {
 
   setExtractToSubfolder(enabled: boolean): void {
     this.putValue(KEY_EXTRACT_SUBFOLDER, enabled);
-  }
-
-  getDownloadDirPath(): string {
-    return this.getString(KEY_DOWNLOAD_DIR, '');
-  }
-
-  setDownloadDirPath(path: string): void {
-    this.putValue(KEY_DOWNLOAD_DIR, path);
   }
 
   isDemoSeeded(): boolean {

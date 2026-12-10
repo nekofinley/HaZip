@@ -20,7 +20,6 @@ export struct MediaHubView {
   @Prop bottomInsetVp: number = 120;
 
   @StorageProp('workspaceRootPath') @Watch('onStorageChanged') workspaceRootPath: string = '';
-  @StorageProp('downloadDirPath') @Watch('onStorageChanged') downloadDirPath: string = '';
   @StorageProp('workspaceRefreshTick') @Watch('onStorageChanged') workspaceRefreshTick: number = 0;
 
   @State activeSegment: number = 0;
@@ -75,10 +74,6 @@ export struct MediaHubView {
     const normWorkspace = FileSystemService.normalizePath(this.workspaceRootPath);
     if (normWorkspace.length > 0 && FileSystemService.exists(normWorkspace)) {
       roots.push(normWorkspace);
-    }
-    const normDownload = FileSystemService.normalizePath(this.downloadDirPath);
-    if (normDownload.length > 0 && normDownload !== normWorkspace && FileSystemService.exists(normDownload)) {
-      roots.push(normDownload);
     }
     if (roots.length === 0) {
       this.images = [];
@@ -310,7 +305,7 @@ export struct MediaHubView {
           MiuixEmptyState({
             symbol: $r('sys.symbol.picture'),
             title: '暂无图片',
-            description: '工作区与已授权目录中尚未发现图片文件',
+            description: '工作区中尚未发现图片文件',
             actionLabel: '重新扫描',
             colors: this.colors,
             onAction: () => {
@@ -393,7 +388,7 @@ export struct MediaHubView {
           MiuixEmptyState({
             symbol: $r('sys.symbol.music'),
             title: '暂无音频',
-            description: '工作区与已授权目录中尚未发现音频文件',
+            description: '工作区中尚未发现音频文件',
             actionLabel: '重新扫描',
             colors: this.colors,
             onAction: () => {

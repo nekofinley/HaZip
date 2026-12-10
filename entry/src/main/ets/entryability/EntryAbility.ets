@@ -31,7 +31,6 @@ export default class EntryAbility extends UIAbility {
 
     AppStorage.setOrCreate('workspaceRootPath', this.workspaceDir);
     AppStorage.setOrCreate('themePreference', prefs.getThemePreference());
-    AppStorage.setOrCreate('downloadDirPath', prefs.getDownloadDirPath());
     AppStorage.setOrCreate('pendingOpenArchivePath', '');
     AppStorage.setOrCreate('topSafeAreaVp', 36);
     AppStorage.setOrCreate('bottomSafeAreaVp', 24);

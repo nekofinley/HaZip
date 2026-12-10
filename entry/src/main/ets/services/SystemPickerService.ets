@@ -227,24 +227,6 @@ export class SystemPickerService {
     }
   }
 
-  static async authorizeDownloadDir(context: common.UIAbilityContext): Promise<string | null> {
-    const saveOptions = new picker.DocumentSaveOptions();
-    saveOptions.pickerMode = picker.DocumentPickerMode.DOWNLOAD;
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context);
-      const uris = await documentPicker.save(saveOptions);
-      if (uris.length === 0) {
-        return null;
-      }
-      const dirUri = new fileUri.FileUri(uris[0]);
-      return dirUri.path;
-    } catch (err) {
-      const bErr = err as BusinessError;
-      hilog.error(DOMAIN, TAG, 'authorizeDownloadDir failed: %{public}s code=%{public}d', bErr.message, bErr.code);
-      throw new Error(bErr.message.length > 0 ? bErr.message : '授权下载目录失败');
-    }
-  }
-
   static async importIncomingUri(uri: string, targetDir: string): Promise<string | null> {
     if (uri.length === 0) {
       return null;

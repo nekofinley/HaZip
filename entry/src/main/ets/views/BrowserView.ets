@@ -58,11 +58,9 @@ export struct BrowserView {
   backController?: BrowserViewController;
 
   @StorageProp('workspaceRootPath') @Watch('onStorageChanged') workspaceRootPath: string = '';
-  @StorageProp('downloadDirPath') @Watch('onStorageChanged') downloadDirPath: string = '';
   @StorageProp('workspaceRefreshTick') @Watch('onRefreshTickChanged') workspaceRefreshTick: number = 0;
   @StorageProp('defaultViewMode') @Watch('onStoredViewModeChanged') storedViewMode: string = '';
 
-  @State activeRootId: string = 'workspace';
   @State currentRootPath: string = '';
   @State currentDirPath: string = '';
   @State items: FileItem[] = [];
@@ -99,7 +97,6 @@ export struct BrowserView {
 
     const normWorkspace = FileSystemService.normalizePath(this.workspaceRootPath);
     if (normWorkspace.length > 0) {
-      this.activeRootId = 'workspace';
       this.currentRootPath = normWorkspace;
       this.currentDirPath = normWorkspace;
     }
@@ -121,26 +118,9 @@ export struct BrowserView {
 
   onStorageChanged(): void {
     const normWorkspace = FileSystemService.normalizePath(this.workspaceRootPath);
-    const normDownload = FileSystemService.normalizePath(this.downloadDirPath);
-    if (this.activeRootId === 'download') {
-      if (normDownload.length === 0 || !FileSystemService.exists(normDownload)) {
-        this.activeRootId = 'workspace';
-        this.currentRootPath = normWorkspace;
-        this.currentDirPath = normWorkspace;
-      } else {
-        this.currentRootPath = normDownload;
-        if (this.currentDirPath.length === 0 || !FileSystemService.exists(this.currentDirPath)) {
-          this.currentDirPath = normDownload;
-        }
-      }
-    } else {
-      if (this.currentRootPath.length === 0 && normWorkspace.length > 0) {
-        this.currentRootPath = normWorkspace;
-        this.currentDirPath = normWorkspace;
-      } else if (normWorkspace.length > 0 && this.currentRootPath !== normWorkspace) {
-        this.currentRootPath = normWorkspace;
-        this.currentDirPath = normWorkspace;
-      }
+    if (normWorkspace.length > 0 && this.currentRootPath !== normWorkspace) {
+      this.currentRootPath = normWorkspace;
+      this.currentDirPath = normWorkspace;
     }
     this.refreshDirectory();
   }
@@ -254,16 +234,10 @@ export struct BrowserView {
     this.progressDialogController.open();
   }
 
-  private hasAuthorizedDownloadDir(): boolean {
-    const normDownload = FileSystemService.normalizePath(this.downloadDirPath);
-    return normDownload.length > 0 && FileSystemService.exists(normDownload);
-  }
-
   private refreshDirectory(): void {
     if (this.currentRootPath.length === 0) {
       const normWorkspace = FileSystemService.normalizePath(this.workspaceRootPath);
       if (normWorkspace.length > 0) {
-        this.activeRootId = 'workspace';
         this.currentRootPath = normWorkspace;
         this.currentDirPath = normWorkspace;
       }
@@ -286,8 +260,7 @@ export struct BrowserView {
     );
     this.items = listed.slice();
 
-    const rootLabel = this.activeRootId === 'download' ? '下载目录' : '工作区';
-    this.breadcrumbs = FileSystemService.buildBreadcrumbs(rootLabel, this.currentRootPath, this.currentDirPath);
+    this.breadcrumbs = FileSystemService.buildBreadcrumbs('工作区', this.currentRootPath, this.currentDirPath);
 
     if (this.selectionMode) {
       const existingSet: Set<string> = new Set<string>();
@@ -326,71 +299,6 @@ export struct BrowserView {
         this.contentOffsetY = 0;
       });
     }, 16);
-  }
-
-  private switchRoot(rootId: string): void {
-    if (rootId === 'download') {
-      const normDownload = FileSystemService.normalizePath(this.downloadDirPath);
-      if (normDownload.length === 0 || !FileSystemService.exists(normDownload)) {
-        this.authorizeDownloadRoot();
-        return;
-      }
-      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-        this.activeRootId = 'download';
-        this.selectionMode = false;
-        this.selectedPaths = [];
-        this.showSearch = false;
-        this.searchQuery = '';
-        this.isHeaderCollapsed = false;
-      });
-      this.currentRootPath = normDownload;
-      this.currentDirPath = normDownload;
-    } else {
-      const normWorkspace = FileSystemService.normalizePath(this.workspaceRootPath);
-      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-        this.activeRootId = 'workspace';
-        this.selectionMode = false;
-        this.selectedPaths = [];
-        this.showSearch = false;
-        this.searchQuery = '';
-        this.isHeaderCollapsed = false;
-      });
-      this.currentRootPath = normWorkspace;
-      this.currentDirPath = normWorkspace;
-    }
-    runAnimated(this.getUIContext(), MiuixMotion.easeFast(), () => {
-      this.refreshDirectory();
-    });
-    this.playContentEntrance();
-  }
-
-  private authorizeDownloadRoot(): void {
-    const context = this.getAbilityContext();
-    if (context === null) {
-      this.showToast('无法获取应用上下文');
-      return;
-    }
-    SystemPickerService.authorizeDownloadDir(context).then((dirPath: string | null) => {
-      if (dirPath === null || dirPath.length === 0) {
-        return;
-      }
-      const normDir = FileSystemService.normalizePath(dirPath);
-      PreferencesService.getInstance().setDownloadDirPath(normDir);
-      AppStorage.setOrCreate('downloadDirPath', normDir);
-      this.activeRootId = 'download';
-      this.currentRootPath = normDir;
-      this.currentDirPath = normDir;
-      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-        this.selectionMode = false;
-        this.selectedPaths = [];
-        this.isHeaderCollapsed = false;
-      });
-      this.notifyWorkspaceMutated();
-      this.playContentEntrance();
-      this.showToast('已授权系统下载目录');
-    }).catch((err: Object) => {
-      this.showToast(this.extractErrorMessage(err, '授权下载目录失败'));
-    });
   }
 
   private navigateTo(targetDir: string): void {
@@ -1377,93 +1285,6 @@ export struct BrowserView {
   }
 
   @Builder
-  buildRootPills(): void {
-    Scroll() {
-      Row({ space: 8 }) {
-        Row({ space: 6 }) {
-          SymbolGlyph($r('sys.symbol.house'))
-            .fontSize(14)
-            .fontColor([this.activeRootId === 'workspace' ? this.colors.onPrimary : this.colors.onSurfaceVariant])
-
-          Text('应用工作区')
-            .fontSize(MiuixTokens.typography.subhead)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.activeRootId === 'workspace' ? this.colors.onPrimary : this.colors.onSurface)
-        }
-        .height(34)
-        .padding({ left: 14, right: 14 })
-        .borderRadius(MiuixTokens.radius.pill)
-        .backgroundColor(this.activeRootId === 'workspace' ? this.colors.primary : this.colors.surfaceContainer)
-        .border({
-          width: this.activeRootId === 'workspace' ? 0 : 0.5,
-          color: this.colors.outline
-        })
-        .animation(MiuixMotion.springSnappy())
-        .alignItems(VerticalAlign.Center)
-        .clickEffect(MiuixMotion.CLICK_LIGHT)
-        .onClick(() => {
-          this.switchRoot('workspace');
-        })
-
-        if (this.hasAuthorizedDownloadDir()) {
-          Row({ space: 6 }) {
-            SymbolGlyph($r('sys.symbol.download'))
-              .fontSize(14)
-              .fontColor([this.activeRootId === 'download' ? this.colors.onPrimary : this.colors.onSurfaceVariant])
-
-            Text('系统下载目录')
-              .fontSize(MiuixTokens.typography.subhead)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.activeRootId === 'download' ? this.colors.onPrimary : this.colors.onSurface)
-          }
-          .height(34)
-          .padding({ left: 14, right: 14 })
-          .borderRadius(MiuixTokens.radius.pill)
-          .backgroundColor(this.activeRootId === 'download' ? this.colors.primary : this.colors.surfaceContainer)
-          .border({
-            width: this.activeRootId === 'download' ? 0 : 0.5,
-            color: this.colors.outline
-          })
-          .animation(MiuixMotion.springSnappy())
-          .alignItems(VerticalAlign.Center)
-          .clickEffect(MiuixMotion.CLICK_LIGHT)
-          .onClick(() => {
-            this.switchRoot('download');
-          })
-        } else {
-          Row({ space: 6 }) {
-            SymbolGlyph($r('sys.symbol.plus'))
-              .fontSize(14)
-              .fontColor([this.colors.primary])
-
-            Text('授权下载目录')
-              .fontSize(MiuixTokens.typography.subhead)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.colors.primary)
-          }
-          .height(34)
-          .padding({ left: 14, right: 14 })
-          .borderRadius(MiuixTokens.radius.pill)
-          .backgroundColor(this.colors.primaryContainer)
-          .animation(MiuixMotion.springSnappy())
-          .alignItems(VerticalAlign.Center)
-          .clickEffect(MiuixMotion.CLICK_LIGHT)
-          .onClick(() => {
-            this.authorizeDownloadRoot();
-          })
-        }
-      }
-      .padding({ left: 16, right: 16, top: 2, bottom: 8 })
-      .alignItems(VerticalAlign.Center)
-    }
-    .width('100%')
-    .align(Alignment.Start)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
-  }
-
-  @Builder
   buildSearchBar(): void {
     if (this.showSearch) {
       Column() {
@@ -1831,7 +1652,6 @@ export struct BrowserView {
           this.buildTopBarActions()
         }
 
-        this.buildRootPills()
         this.buildSearchBar()
 
         if (this.breadcrumbs.length > 0) {

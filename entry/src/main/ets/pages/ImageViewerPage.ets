@@ -29,10 +29,13 @@ struct ImageViewerPage {
   @State offsetX: number = 0;
   @State offsetY: number = 0;
   @State rotationDeg: number = 0;
+  @State swipeLocked: boolean = false;
   @State viewerTitle: string = '';
   private swiperController: SwiperController = new SwiperController();
   private thumbScroller: Scroller = new Scroller();
-  private initialIndex: number = 0;
+  private swiperIndex: number = 0;
+  private isPinching: boolean = false;
+  private panBlockedByPinch: boolean = false;
   private pinchStartScale: number = 1.0;
   private panStartOffsetX: number = 0;
   private panStartOffsetY: number = 0;
@@ -71,7 +74,7 @@ struct ImageViewerPage {
           this.errorMessages = initialErrors;
           const rawIndex = params.initialIndex !== undefined ? params.initialIndex : 0;
           const clampedIndex = Math.max(0, Math.min(rawIndex, copiedItems.length - 1));
-          this.initialIndex = clampedIndex;
+          this.swiperIndex = clampedIndex;
           this.currentIndex = clampedIndex;
           this.loadIndexAndNeighbors(this.currentIndex);
         }
@@ -224,11 +227,33 @@ struct ImageViewerPage {
     this.offsetY = this.clampNumber(this.offsetY, -maxY, maxY);
   }
 
+  private syncSwipeLock(): void {
+    this.swipeLocked = this.zoomScale > 1.02 || this.isPinching;
+  }
+
+  private finishPinch(): void {
+    this.isPinching = false;
+    if (this.zoomScale < 1.05) {
+      runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
+        this.zoomScale = 1.0;
+        this.offsetX = 0;
+        this.offsetY = 0;
+        this.syncSwipeLock();
+      });
+    } else {
+      this.clampOffsets();
+      this.syncSwipeLock();
+    }
+  }
+
   private resetTransform(): void {
     this.zoomScale = 1.0;
     this.offsetX = 0;
     this.offsetY = 0;
     this.rotationDeg = 0;
+    this.isPinching = false;
+    this.panBlockedByPinch = false;
+    this.syncSwipeLock();
   }
 
   private resetTransformAnimated(): void {
@@ -237,6 +262,9 @@ struct ImageViewerPage {
       this.offsetX = 0;
       this.offsetY = 0;
       this.rotationDeg = 0;
+      this.isPinching = false;
+      this.panBlockedByPinch = false;
+      this.syncSwipeLock();
     });
   }
 
@@ -245,6 +273,7 @@ struct ImageViewerPage {
     runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
       this.zoomScale = nextScale;
       this.clampOffsets();
+      this.syncSwipeLock();
     });
   }
 
@@ -462,24 +491,23 @@ struct ImageViewerPage {
       GestureGroup(GestureMode.Parallel,
         PinchGesture({ fingers: 2 })
           .onActionStart(() => {
+            this.isPinching = true;
+            this.panBlockedByPinch = true;
             this.pinchStartScale = this.zoomScale;
+            this.syncSwipeLock();
           })
           .onActionUpdate((event: GestureEvent) => {
             if (event !== undefined) {
               this.zoomScale = this.clampNumber(this.pinchStartScale * event.scale, 1.0, 5.0);
               this.clampOffsets();
+              this.syncSwipeLock();
             }
           })
           .onActionEnd(() => {
-            if (this.zoomScale < 1.05) {
-              runAnimated(this.getUIContext(), MiuixMotion.springSnappy(), () => {
-                this.zoomScale = 1.0;
-                this.offsetX = 0;
-                this.offsetY = 0;
-              });
-            } else {
-              this.clampOffsets();
-            }
+            this.finishPinch();
+          })
+          .onActionCancel(() => {
+            this.finishPinch();
           }),
         GestureGroup(GestureMode.Exclusive,
           TapGesture({ count: 2 })
@@ -492,6 +520,7 @@ struct ImageViewerPage {
                 } else {
                   this.zoomScale = 2.5;
                 }
+                this.syncSwipeLock();
               });
             }),
           TapGesture({ count: 1 })
@@ -506,24 +535,31 @@ struct ImageViewerPage {
     .parallelGesture(
       PanGesture({
         fingers: 1,
-        direction: this.zoomScale > 1.02 ? PanDirection.All : PanDirection.None,
+        direction: PanDirection.All,
         distance: 4
       })
         .onActionStart(() => {
+          this.panBlockedByPinch = this.isPinching;
           this.panStartOffsetX = this.offsetX;
           this.panStartOffsetY = this.offsetY;
         })
         .onActionUpdate((event: GestureEvent) => {
-          if (this.zoomScale <= 1.02 || event === undefined) {
+          if (this.isPinching || this.panBlockedByPinch || this.zoomScale <= 1.02 || event === undefined) {
             return;
           }
           this.offsetX = this.panStartOffsetX + event.offsetX;
           this.offsetY = this.panStartOffsetY + event.offsetY;
           this.clampOffsets();
         })
+        .onActionEnd(() => {
+          this.panBlockedByPinch = false;
+        })
+        .onActionCancel(() => {
+          this.panBlockedByPinch = false;
+        })
     )
     .onGestureJudgeBegin((gestureInfo: GestureInfo, _event: BaseGestureEvent): GestureJudgeResult => {
-      if (gestureInfo.type === GestureControl.GestureType.PAN_GESTURE && this.zoomScale <= 1.02) {
+      if (gestureInfo.type === GestureControl.GestureType.PAN_GESTURE && (this.zoomScale <= 1.02 || this.isPinching)) {
         return GestureJudgeResult.REJECT;
       }
       return GestureJudgeResult.CONTINUE;
@@ -704,6 +740,11 @@ struct ImageViewerPage {
             .clip(true)
             .clickEffect(MiuixMotion.CLICK_LIGHT)
             .onClick(() => {
+              if (idx === this.currentIndex || idx < 0 || idx >= this.items.length) {
+                return;
+              }
+              this.swiperIndex = idx;
+              this.resetTransform();
               this.swiperController.changeIndex(idx, true);
             })
           }, (item: ImageItem, idx: number) => `thumb_${idx}_${item.id}`)
@@ -763,28 +804,34 @@ struct ImageViewerPage {
           }
           .width('100%')
           .height('100%')
-          .index(this.initialIndex)
+          .index(this.swiperIndex)
           .cachedCount(2)
           .indicator(false)
           .loop(false)
           .effectMode(EdgeEffect.Spring)
           .curve(Curve.EaseOut)
           .duration(260)
-          .disableSwipe(this.zoomScale > 1.02)
+          .disableSwipe(this.swipeLocked)
           .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent) => {
-            if (targetIndex !== this.currentIndex && targetIndex >= 0 && targetIndex < this.items.length) {
-              this.currentIndex = targetIndex;
-              this.resetTransform();
-              this.loadIndexAndNeighbors(targetIndex);
-              this.scrollThumbToCurrent();
+            if (targetIndex >= 0 && targetIndex < this.items.length) {
+              this.swiperIndex = targetIndex;
+              if (targetIndex !== this.currentIndex) {
+                this.currentIndex = targetIndex;
+                this.resetTransform();
+                this.loadIndexAndNeighbors(targetIndex);
+                this.scrollThumbToCurrent();
+              }
             }
           })
           .onChange((index: number) => {
-            if (index !== this.currentIndex) {
-              this.currentIndex = index;
-              this.resetTransform();
-              this.loadIndexAndNeighbors(index);
-              this.scrollThumbToCurrent();
+            if (index >= 0 && index < this.items.length) {
+              this.swiperIndex = index;
+              if (index !== this.currentIndex) {
+                this.currentIndex = index;
+                this.resetTransform();
+                this.loadIndexAndNeighbors(index);
+                this.scrollThumbToCurrent();
+              }
             }
           })
 

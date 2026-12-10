@@ -13,7 +13,6 @@ import { ArchiveService } from '../services/ArchiveService';
 import { DemoAssetsSeeder } from '../services/DemoAssetsSeeder';
 import { FileSystemService } from '../services/FileSystemService';
 import { PreferencesService } from '../services/PreferencesService';
-import { SystemPickerService } from '../services/SystemPickerService';
 
 @Component
 export struct SettingsView {
@@ -22,7 +21,6 @@ export struct SettingsView {
   @Prop bottomInsetVp: number = 120;
 
   @StorageProp('workspaceRootPath') @Watch('onStorageChanged') workspaceRootPath: string = '';
-  @StorageProp('downloadDirPath') @Watch('onStorageChanged') downloadDirPath: string = '';
   @StorageProp('workspaceRefreshTick') @Watch('onStorageChanged') workspaceRefreshTick: number = 0;
   @StorageProp('themePreference') @Watch('onThemePrefStorageChanged') storedThemePref: string = ThemePreference.SYSTEM;
 
@@ -160,25 +158,6 @@ export struct SettingsView {
     this.defaultViewMode = mode;
     PreferencesService.getInstance().setDefaultViewMode(mode);
     AppStorage.setOrCreate('defaultViewMode', mode);
-  }
-
-  private authorizeDownloadDir(): void {
-    const context = this.getAbilityContext();
-    if (context === null) {
-      this.showToast('无法获取应用上下文');
-      return;
-    }
-    SystemPickerService.authorizeDownloadDir(context).then((dirPath: string | null) => {
-      if (dirPath === null || dirPath.length === 0) {
-        return;
-      }
-      const normDir = FileSystemService.normalizePath(dirPath);
-      PreferencesService.getInstance().setDownloadDirPath(normDir);
-      AppStorage.setOrCreate('downloadDirPath', normDir);
-      this.showToast('已更新系统下载目录授权');
-    }).catch((err: Object) => {
-      this.showToast(this.extractErrorMessage(err, '授权下载目录失败'));
-    });
   }
 
   private confirmClearPreviewCache(): void {
@@ -383,23 +362,6 @@ export struct SettingsView {
                 showChevron: false,
                 showSwitch: false,
                 colors: this.colors
-              })
-
-              MiuixDivider({ colors: this.colors, insetLeft: 64 })
-
-              MiuixSettingRow({
-                title: '系统下载目录',
-                subtitle: this.downloadDirPath.length > 0 ? this.downloadDirPath : '未授权，点击选择系统公共下载目录',
-                valueText: this.downloadDirPath.length > 0 ? '已授权' : '去授权',
-                iconSymbol: $r('sys.symbol.download'),
-                iconTint: this.colors.folderColor,
-                iconBg: this.colors.folderBg,
-                showChevron: true,
-                showSwitch: false,
-                colors: this.colors,
-                onRowClick: () => {
-                  this.authorizeDownloadDir();
-                }
               })
 
               MiuixDivider({ colors: this.colors, insetLeft: 64 })
